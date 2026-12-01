@@ -1,7 +1,11 @@
 package br.gov.rn.natal.cadpgmapi.inventario.service;
 
+import br.gov.rn.natal.cadpgmapi.audit.AuditContextHolder;
+import br.gov.rn.natal.cadpgmapi.audit.annotations.Auditable;
+import br.gov.rn.natal.cadpgmapi.audit.enums.AuditAction;
 import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
 import br.gov.rn.natal.cadpgmapi.exception.ResourceNotFoundException;
+import br.gov.rn.natal.cadpgmapi.inventario.audit.InventarioAuditHelper;
 import br.gov.rn.natal.cadpgmapi.inventario.domain.entity.DescricaoCaracteristica;
 import br.gov.rn.natal.cadpgmapi.inventario.domain.entity.TipoMovel;
 import br.gov.rn.natal.cadpgmapi.inventario.dto.request.DescricaoCaracteristicaRequestDTO;
@@ -48,6 +52,7 @@ public class DescricaoCaracteristicaService {
     }
 
     @Transactional
+    @Auditable(action = AuditAction.INSERT, entity = "Característica de Móvel")
     public DescricaoCaracteristicaResponseDTO criar(DescricaoCaracteristicaRequestDTO dto) {
         TipoMovel tipo = tipoMovelService.obterEntidadePorId(dto.tipoMovelId());
         String descNormalizada = dto.descricao().trim();
@@ -63,10 +68,16 @@ public class DescricaoCaracteristicaService {
                 .ativo(dto.ativo() != null ? dto.ativo() : true)
                 .build();
 
-        return toResponseDTO(repository.save(nova));
+        DescricaoCaracteristica salva = repository.save(nova);
+
+        AuditContextHolder.setFriendlyId(String.valueOf(salva.getId()));
+        AuditContextHolder.setLogDetalhes(InventarioAuditHelper.formatarInclusaoCaracteristica(salva));
+
+        return toResponseDTO(salva);
     }
 
     @Transactional
+    @Auditable(action = AuditAction.UPDATE, entity = "Característica de Móvel")
     public DescricaoCaracteristicaResponseDTO atualizar(Integer id, DescricaoCaracteristicaRequestDTO dto) {
         DescricaoCaracteristica existente = obterEntidadePorId(id);
         TipoMovel tipo = tipoMovelService.obterEntidadePorId(dto.tipoMovelId());
@@ -77,20 +88,40 @@ public class DescricaoCaracteristicaService {
                     "' cadastrada para este Tipo de Bem.");
         }
 
+        // 1. Captura estado anterior (incluindo nome do TipoMovel ainda carregado na sessão)
+        InventarioAuditHelper.CaracteristicaSnapshot antes = InventarioAuditHelper.CaracteristicaSnapshot.from(existente);
+
+        // 2. Aplica alterações
         existente.setTipoMovel(tipo);
         existente.setDescricao(descNormalizada);
         if (dto.ativo() != null) {
             existente.setAtivo(dto.ativo());
         }
 
-        return toResponseDTO(repository.save(existente));
+        DescricaoCaracteristica salva = repository.save(existente);
+
+        // 3. Captura estado posterior e registra diff na auditoria
+        InventarioAuditHelper.CaracteristicaSnapshot depois = InventarioAuditHelper.CaracteristicaSnapshot.from(salva);
+        AuditContextHolder.setFriendlyId(String.valueOf(salva.getId()));
+        AuditContextHolder.setLogDetalhes(InventarioAuditHelper.formatarAtualizacaoCaracteristica(antes, depois));
+
+        return toResponseDTO(salva);
     }
 
     @Transactional
+    @Auditable(action = AuditAction.UPDATE, entity = "Característica de Móvel")
     public void alterarStatus(Integer id, boolean ativo) {
         DescricaoCaracteristica existente = obterEntidadePorId(id);
+        InventarioAuditHelper.CaracteristicaSnapshot antes = InventarioAuditHelper
+                .CaracteristicaSnapshot.from(existente);
+
         existente.setAtivo(ativo);
-        repository.save(existente);
+
+        DescricaoCaracteristica salva = repository.save(existente);
+
+        InventarioAuditHelper.CaracteristicaSnapshot depois = InventarioAuditHelper.CaracteristicaSnapshot.from(salva);
+        AuditContextHolder.setFriendlyId(String.valueOf(salva.getId()));
+        AuditContextHolder.setLogDetalhes(InventarioAuditHelper.formatarAtualizacaoCaracteristica(antes, depois));
     }
 
     @Transactional(readOnly = true)

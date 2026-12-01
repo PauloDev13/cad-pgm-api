@@ -1,12 +1,14 @@
 package br.gov.rn.natal.cadpgmapi.inventario.service;
 
+import br.gov.rn.natal.cadpgmapi.audit.AuditContextHolder;
+import br.gov.rn.natal.cadpgmapi.audit.annotations.Auditable;
+import br.gov.rn.natal.cadpgmapi.audit.enums.AuditAction;
 import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
 import br.gov.rn.natal.cadpgmapi.exception.ResourceNotFoundException;
+import br.gov.rn.natal.cadpgmapi.inventario.audit.InventarioAuditHelper;
 import br.gov.rn.natal.cadpgmapi.inventario.domain.entity.TipoMovel;
 import br.gov.rn.natal.cadpgmapi.inventario.dto.request.TipoMovelRequestDTO;
 import br.gov.rn.natal.cadpgmapi.inventario.dto.response.TipoMovelResponseDTO;
-//import br.gov.rn.natal.cadpgmapi.inventario.repository.DescricaoCaracteristicaRepository;
-//import br.gov.rn.natal.cadpgmapi.inventario.repository.InventarioRepository;
 import br.gov.rn.natal.cadpgmapi.inventario.repository.TipoMovelRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -21,8 +23,6 @@ import java.util.List;
 public class TipoMovelService {
 
     private final TipoMovelRepository tipoMovelRepository;
-//    private final DescricaoCaracteristicaRepository descricaoRepository;
-//    private final InventarioRepository inventarioRepository;
 
     @Transactional(readOnly = true)
     public Page<TipoMovelResponseDTO> listarPaginado(String termo, Pageable pageable) {
@@ -46,6 +46,7 @@ public class TipoMovelService {
     }
 
     @Transactional
+    @Auditable(action = AuditAction.INSERT, entity = "Tipo de Móvel")
     public TipoMovelResponseDTO criar(TipoMovelRequestDTO dto) {
         String nomeNormalizado = dto.nome().trim();
 
@@ -59,10 +60,16 @@ public class TipoMovelService {
                 .ativo(dto.ativo() != null ? dto.ativo() : true)
                 .build();
 
-        return toResponseDTO(tipoMovelRepository.save(novo));
+        TipoMovel salvo = tipoMovelRepository.save(novo);
+
+        AuditContextHolder.setFriendlyId(String.valueOf(salvo.getId()));
+        AuditContextHolder.setLogDetalhes(InventarioAuditHelper.formatarInclusaoTipoMovel(salvo));
+
+        return toResponseDTO(salvo);
     }
 
     @Transactional
+    @Auditable(action = AuditAction.INSERT, entity = "Tipo de Móvel")
     public TipoMovelResponseDTO atualizar(Integer id, TipoMovelRequestDTO dto) {
         TipoMovel existente = obterEntidadePorId(id);
         String nomeNormalizado = dto.nome().trim();
@@ -71,20 +78,37 @@ public class TipoMovelService {
             throw new BusinessException("Já existe outro Tipo de Bem cadastrado com o nome '" + nomeNormalizado + "'.");
         }
 
+        // 1. Captura estado anterior antes das mutações
+        InventarioAuditHelper.TipoMovelSnapshot antes = InventarioAuditHelper.TipoMovelSnapshot.from(existente);
+
+        // 2. Aplica alterações
         existente.setNome(nomeNormalizado);
         existente.setDescricao(dto.descricao() != null ? dto.descricao().trim() : null);
         if (dto.ativo() != null) {
             existente.setAtivo(dto.ativo());
         }
 
-        return toResponseDTO(tipoMovelRepository.save(existente));
+        TipoMovel salvo = tipoMovelRepository.save(existente);
+
+        // 3. Captura estado posterior e registra diff na auditoria
+        InventarioAuditHelper.TipoMovelSnapshot depois = InventarioAuditHelper.TipoMovelSnapshot.from(salvo);
+        AuditContextHolder.setFriendlyId(String.valueOf(salvo.getId()));
+        AuditContextHolder.setLogDetalhes(InventarioAuditHelper.formatarAtualizacaoTipoMovel(antes, depois));
+
+        return toResponseDTO(salvo);
     }
 
     @Transactional
+    @Auditable(action = AuditAction.UPDATE, entity = "Tipo de Móvel")
     public void alterarStatus(Integer id, boolean ativo) {
         TipoMovel existente = obterEntidadePorId(id);
+        InventarioAuditHelper.TipoMovelSnapshot antes = InventarioAuditHelper.TipoMovelSnapshot.from(existente);
+
         existente.setAtivo(ativo);
-        tipoMovelRepository.save(existente);
+        TipoMovel salvo = tipoMovelRepository.save(existente);
+        InventarioAuditHelper.TipoMovelSnapshot depois = InventarioAuditHelper.TipoMovelSnapshot.from(salvo);
+        AuditContextHolder.setFriendlyId(String.valueOf(salvo.getId()));
+        AuditContextHolder.setLogDetalhes(InventarioAuditHelper.formatarAtualizacaoTipoMovel(antes, depois));
     }
 
     @Transactional(readOnly = true)

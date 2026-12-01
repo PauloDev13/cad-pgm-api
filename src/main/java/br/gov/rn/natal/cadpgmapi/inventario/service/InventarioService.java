@@ -1,7 +1,11 @@
 package br.gov.rn.natal.cadpgmapi.inventario.service;
 
+import br.gov.rn.natal.cadpgmapi.audit.AuditContextHolder;
+import br.gov.rn.natal.cadpgmapi.audit.annotations.Auditable;
+import br.gov.rn.natal.cadpgmapi.audit.enums.AuditAction;
 import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
 import br.gov.rn.natal.cadpgmapi.exception.ResourceNotFoundException;
+import br.gov.rn.natal.cadpgmapi.inventario.audit.InventarioAuditHelper;
 import br.gov.rn.natal.cadpgmapi.inventario.domain.entity.DescricaoCaracteristica;
 import br.gov.rn.natal.cadpgmapi.inventario.domain.entity.Inventario;
 import br.gov.rn.natal.cadpgmapi.inventario.domain.entity.TipoMovel;
@@ -80,6 +84,7 @@ public class InventarioService {
     // ==========================================
 
     @Transactional
+    @Auditable(action = AuditAction.INSERT, entity = "Inventário de Mobiliário")
     public InventarioResponseDTO criar(InventarioRequestDTO dto) {
         String tomboFormatado = dto.numeroTombo().trim();
 
@@ -110,10 +115,17 @@ public class InventarioService {
                 .ativo(true)
                 .build();
 
-        return toResponseDTO(inventarioRepository.save(novo));
+        Inventario salvo = inventarioRepository.save(novo);
+
+        // Auditoria: usa o número do tombo como ID amigável
+        AuditContextHolder.setFriendlyId(salvo.getNumeroTombo());
+        AuditContextHolder.setLogDetalhes(InventarioAuditHelper.formatarInclusaoInventario(salvo));
+
+        return toResponseDTO(salvo);
     }
 
     @Transactional
+    @Auditable(action = AuditAction.UPDATE, entity = "Inventário de Mobiliário")
     public InventarioResponseDTO atualizar(Integer id, InventarioRequestDTO dto) {
         Inventario existente = obterEntidadePorId(id);
         String tomboFormatado = dto.numeroTombo().trim();
@@ -134,6 +146,10 @@ public class InventarioService {
         // 4. REGRA DE LOCALIZAÇÃO: Validação de Sala x Andar
         validarConsistenciaSalaEAndar(sala, dto.andar());
 
+        // 5. Captura Snapshot Anterior (com associações LAZY já resolvidas antes dos setters)
+        InventarioAuditHelper.InventarioSnapshot antes = InventarioAuditHelper.InventarioSnapshot.from(existente);
+
+        // 6. Aplica alterações
         existente.setNumeroTombo(tomboFormatado);
         existente.setTipoMovel(tipo);
         existente.setDescricaoCaracteristica(desc);
@@ -142,14 +158,28 @@ public class InventarioService {
         existente.setEstadoConservacao(dto.estadoConservacao());
         existente.setObservacao(dto.observacao() != null ? dto.observacao().trim() : null);
 
-        return toResponseDTO(inventarioRepository.save(existente));
+        Inventario salvo = inventarioRepository.save(existente);
+
+        // 7. Captura Snapshot Posterior e registra Diff na auditoria
+        InventarioAuditHelper.InventarioSnapshot depois = InventarioAuditHelper.InventarioSnapshot.from(salvo);
+        AuditContextHolder.setFriendlyId(salvo.getNumeroTombo());
+        AuditContextHolder.setLogDetalhes(InventarioAuditHelper.formatarAtualizacaoInventario(antes, depois));
+
+        return toResponseDTO(salvo);
     }
 
     @Transactional
+    @Auditable(action = AuditAction.UPDATE, entity = "Inventário de Mobiliário")
     public void alterarStatus(Integer id, boolean ativo) {
         Inventario item = obterEntidadePorId(id);
+        InventarioAuditHelper.InventarioSnapshot antes = InventarioAuditHelper.InventarioSnapshot.from(item);
+
         item.setAtivo(ativo);
-        inventarioRepository.save(item);
+        Inventario salvo = inventarioRepository.save(item);
+
+        InventarioAuditHelper.InventarioSnapshot depois = InventarioAuditHelper.InventarioSnapshot.from(salvo);
+        AuditContextHolder.setFriendlyId(salvo.getNumeroTombo());
+        AuditContextHolder.setLogDetalhes(InventarioAuditHelper.formatarAtualizacaoInventario(antes, depois));
     }
 
     // ==========================================
@@ -157,12 +187,14 @@ public class InventarioService {
     // ==========================================
 
     @Transactional
+    @Auditable(action = AuditAction.UPDATE, entity = "Inventário de Mobiliário")
     public void uploadFoto(Integer id, MultipartFile file) throws IOException {
         if (file == null || file.isEmpty()) {
             throw new BusinessException("Nenhum arquivo de imagem foi selecionado.");
         }
 
         Inventario item = obterEntidadePorId(id);
+        String fotoAnterior = item.getFotoPath();
 
         // Valida Magic Numbers para JPG ou PNG
         String formatoImagem = detectarFormatoImagem(file);
@@ -188,6 +220,15 @@ public class InventarioService {
         // Atualiza entidade com o path persistido
         item.setFotoPath(objectName);
         inventarioRepository.save(item);
+
+        AuditContextHolder.setFriendlyId(item.getNumeroTombo());
+        AuditContextHolder.setLogDetalhes(String.format(
+                "ATUALIZAÇÃO DE FOTO: %s foto do bem '%s'. [fotoPath: de '%s' para '%s']",
+                (fotoAnterior == null || fotoAnterior.isBlank()) ? "Inclusão de" : "Substituição de",
+                item.getNumeroTombo(),
+                (fotoAnterior == null || fotoAnterior.isBlank()) ? "Vazio" : fotoAnterior,
+                objectName
+        ));
     }
 
     @Transactional(readOnly = true)
@@ -197,12 +238,22 @@ public class InventarioService {
     }
 
     @Transactional
+    @Auditable(action = AuditAction.UPDATE, entity = "Inventário de Mobiliário")
     public void removerFoto(Integer id) throws IOException {
         Inventario item = obterEntidadePorId(id);
+        String fotoAnterior = item.getFotoPath();
+
         if (item.getFotoPath() != null) {
             storageService.remove(item.getFotoPath());
             item.setFotoPath(null);
             inventarioRepository.save(item);
+
+            AuditContextHolder.setFriendlyId(item.getNumeroTombo());
+            AuditContextHolder.setLogDetalhes(String.format(
+                    "REMOÇÃO DE FOTO: Foto do bem '%s' removida do MinIO. [fotoPath: de '%s' para 'Vazio']",
+                    item.getNumeroTombo(),
+                    fotoAnterior
+            ));
         }
     }
 
