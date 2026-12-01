@@ -1,7 +1,11 @@
 package br.gov.rn.natal.cadpgmapi.manutencao.service;
 
+import br.gov.rn.natal.cadpgmapi.audit.AuditContextHolder;
+import br.gov.rn.natal.cadpgmapi.audit.annotations.Auditable;
+import br.gov.rn.natal.cadpgmapi.audit.enums.AuditAction;
 import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
 import br.gov.rn.natal.cadpgmapi.exception.ResourceNotFoundException;
+import br.gov.rn.natal.cadpgmapi.manutencao.audit.CatalogoAuditHelper;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.CategoriaDemanda;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.Subcategoria;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.TipoServico;
@@ -20,6 +24,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -136,30 +141,39 @@ public class CatalogoManutencaoService {
     * CRIAR UMA NOVA CATEGORIA
     */
     @Transactional
+    @Auditable(action = AuditAction.INSERT, entity = "Categoria de Demanda")
     public CategoriaDemandaResponseDTO criarCategoria(CategoriaDemandaRequestDTO dto) {
         if (categoriaRepository.existsByNomeIgnoreCase(dto.nome().trim())) {
             throw new BusinessException("Já existe uma categoria cadastrada com o nome '" + dto.nome().trim() + "'.");
         }
+
         CategoriaDemanda cat = CategoriaDemanda.builder()
                 .nome(dto.nome().trim())
                 .descricao(dto.descricao())
                 .ordemExibicao(dto.ordemExibicao() != null ? dto.ordemExibicao() : 0)
                 .ativo(dto.ativo() != null ? dto.ativo() : true)
                 .build();
-        return toCategoriaDTO(categoriaRepository.save(cat));
+
+        CategoriaDemanda salva = categoriaRepository.save(cat);
+
+        AuditContextHolder.setFriendlyId(String.valueOf(salva.getId()));
+        AuditContextHolder.setLogDetalhes(CatalogoAuditHelper.formatarInclusaoCategoria(salva));
+
+        return toCategoriaDTO(salva);
     }
 
     /**
     * CRIAR UMA NOVA SUBCATEGORIA
     */
     @Transactional
+    @Auditable(action = AuditAction.INSERT, entity = "Subcategoria de Manutenção")
     public SubcategoriaResponseDTO criarSubcategoria(SubcategoriaRequestDTO dto) {
         CategoriaDemanda categoria = categoriaRepository.findById(dto.categoriaId())
                 .orElseThrow(() -> new ResourceNotFoundException("Categoria não encontrada com o ID: " +
                         dto.categoriaId())
                 );
 
-            // Bloqueia a criação de uma 'Categoria" vinculada a um 'Grupo de demanda' Inativo
+            // Bloqueia a criação de uma 'Categoria' vinculada a um 'Grupo de demanda' Inativo
             if (!categoria.isAtivo()) {
                 throw new BusinessException("Não foi possível criar a Categoria '<strong>" + dto.nome().toUpperCase() +
                         "</strong>'.\n Ative o Grupo '<strong>" + categoria.getNome().toUpperCase() +
@@ -181,20 +195,27 @@ public class CatalogoManutencaoService {
                 .prazoEstimadoDias(dto.prazoEstimadoDias())
                 .requerTombamento(dto.requerTombamento() != null ? dto.requerTombamento() : false)
                 .build();
-        return toSubcategoriaDTO(subcategoriaRepository.save(sub));
+
+        Subcategoria salva = subcategoriaRepository.save(sub);
+
+        AuditContextHolder.setFriendlyId(String.valueOf(salva.getId()));
+        AuditContextHolder.setLogDetalhes(CatalogoAuditHelper.formatarInclusaoSubcategoria(salva));
+
+        return toSubcategoriaDTO(salva);
     }
 
     /**
     * CRIA UM NOVO TIPO DE SERVIÇO
     */
     @Transactional
+    @Auditable(action = AuditAction.INSERT, entity = "Tipo de Serviço")
     public TipoServicoResponseDTO criarTipoServico(TipoServicoRequestDTO dto) {
         Subcategoria subcategoria = subcategoriaRepository.findById(dto.subcategoriaId())
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Subcategoria não encontrada com o ID: " + dto.subcategoriaId())
                 );
 
-        // Bloqueia a criação de uma 'Subcategoria" vinculada a uma 'Categoria' Inativa
+        // Bloqueia a criação de uma 'Subcategoria' vinculada a uma 'Categoria' Inativa
         if (!subcategoria.isAtivo()) {
             throw new BusinessException("Não foi possível criar a Subcategoria '<strong>" + dto.nome().toUpperCase() +
                     "</strong>'.\n Ative a Categoria '<strong>" + subcategoria.getNome().toUpperCase() +
@@ -218,7 +239,12 @@ public class CatalogoManutencaoService {
                 .ativo(dto.ativo() != null ? dto.ativo() : true)
                 .build();
 
-        return toTipoDTO(tipoServicoRepository.save(tipo));
+        TipoServico salvo = tipoServicoRepository.save(tipo);
+
+        AuditContextHolder.setFriendlyId(String.valueOf(salvo.getId()));
+        AuditContextHolder.setLogDetalhes(CatalogoAuditHelper.formatarInclusaoTipoServico(salvo));
+
+        return toTipoDTO(salvo);
     }
 
     // ==============================
@@ -237,17 +263,29 @@ public class CatalogoManutencaoService {
             throw new BusinessException("Já existe outra categoria com o nome '" + dto.nome().trim() + "'.");
         }
 
+        // 1. Snapshot anterior de qualquer setter
+        CatalogoAuditHelper.CategoriaSnapshot antes = CatalogoAuditHelper.CategoriaSnapshot.from(cat);
+
+        // 2. Aplicação dos dados cadastrais
         cat.setNome(dto.nome().trim());
         cat.setDescricao(dto.descricao());
 
         if (dto.ordemExibicao() != null) cat.setOrdemExibicao(dto.ordemExibicao());
 
-        // Se houve alteração no status ativo através do formulário de edição, dispara a cascata
+        // 3. Se houve mudança de status no formulário, propaga cascata via helper interno (evita self-invocation AOP)
+        CatalogoAuditHelper.CascataResumo cascata = CatalogoAuditHelper.CascataResumo.vazio();
         if (dto.ativo() != null && dto.ativo() != cat.isAtivo()) {
-            alterarStatusCategoria(id, dto.ativo());
+            cascata = aplicarStatusCategoriaComCascata(cat, dto.ativo());
         } else {
-            categoriaRepository.save(cat);
+            cat = categoriaRepository.save(cat);
         }
+
+        // 4. Snapshot posterior e gravação no contexto de auditoria
+        CatalogoAuditHelper.CategoriaSnapshot depois = CatalogoAuditHelper.CategoriaSnapshot.from(cat);
+        AuditContextHolder.setFriendlyId(String.valueOf(cat.getId()));
+        AuditContextHolder.setLogDetalhes(
+                CatalogoAuditHelper.formatarAtualizacaoCategoria(antes, depois, cascata)
+        );
 
         return toCategoriaDTO(cat);
     }
@@ -268,6 +306,7 @@ public class CatalogoManutencaoService {
         }
 
         CategoriaDemanda categoriaPai = sub.getCategoria();
+        CategoriaDemanda novaCategoriaPai = categoriaPai;
 
         if (dto.categoriaId() != null && !dto.categoriaId().equals(categoriaPai.getId())) {
             categoriaPai = categoriaRepository.findById(dto.categoriaId())
@@ -286,6 +325,11 @@ public class CatalogoManutencaoService {
             );
         }
 
+        // 1. Captura snapshot ANTES de mutar qualquer campo (inclui categoriaNome anterior)
+        CatalogoAuditHelper.SubcategoriaSnapshot antes = CatalogoAuditHelper.SubcategoriaSnapshot.from(sub);
+
+        // 2. Aplica alterações
+        sub.setCategoria(novaCategoriaPai);
         sub.setNome(dto.nome().trim());
         sub.setDescricao(dto.descricao());
 
@@ -294,13 +338,21 @@ public class CatalogoManutencaoService {
         if (dto.prazoEstimadoDias() != null) sub.setPrazoEstimadoDias(dto.prazoEstimadoDias());
         if (dto.requerTombamento() != null) sub.setRequerTombamento(dto.requerTombamento());
 
-        return toSubcategoriaDTO(subcategoriaRepository.save(sub));
+        Subcategoria salva = subcategoriaRepository.save(sub);
+
+        // 3. Captura snapshot posterior e registra diff
+        CatalogoAuditHelper.SubcategoriaSnapshot depois = CatalogoAuditHelper.SubcategoriaSnapshot.from(salva);
+        AuditContextHolder.setFriendlyId(String.valueOf(salva.getId()));
+        AuditContextHolder.setLogDetalhes(CatalogoAuditHelper.formatarAtualizacaoSubcategoria(antes, depois));
+
+        return toSubcategoriaDTO(salva);
     }
 
     /**
      * ATUALIZAR UM TIPO DE SERVIÇO
     */
     @Transactional
+    @Auditable(action = AuditAction.UPDATE, entity = "Tipo de Serviço")
     public TipoServicoResponseDTO atualizarTipoServico(Integer id, TipoServicoRequestDTO dto) {
         TipoServico tipo = tipoServicoRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Tipo de serviço não encontrado com o ID: " + id));
@@ -324,6 +376,10 @@ public class CatalogoManutencaoService {
                     "Já existe outro serviço nesta categoria com o nome '" + dto.nome().trim() + "'.");
         }
 
+        // 1. Captura snapshot ANTES das mutações (inclui subcategoria e categoria anteriores)
+        CatalogoAuditHelper.TipoServicoSnapshot antes = CatalogoAuditHelper.TipoServicoSnapshot.from(tipo);
+
+        // 2. Aplica alterações
         tipo.setSubcategoria(subcategoria);
         tipo.setCategoria(subcategoria.getCategoria());
         tipo.setNome(dto.nome().trim());
@@ -333,7 +389,14 @@ public class CatalogoManutencaoService {
 
         if (dto.ativo() != null) tipo.setAtivo(dto.ativo());
 
-        return toTipoDTO(tipoServicoRepository.save(tipo));
+        TipoServico salvo = tipoServicoRepository.save(tipo);
+
+        // 3. Captura snapshot posterior e registra diff
+        CatalogoAuditHelper.TipoServicoSnapshot depois = CatalogoAuditHelper.TipoServicoSnapshot.from(salvo);
+        AuditContextHolder.setFriendlyId(String.valueOf(salvo.getId()));
+        AuditContextHolder.setLogDetalhes(CatalogoAuditHelper.formatarAtualizacaoTipoServico(antes, depois));
+
+        return toTipoDTO(salvo);
     }
 
     // =================================================
@@ -344,70 +407,90 @@ public class CatalogoManutencaoService {
      *  ALTERAR STATUS DE CATEGORIA COM PROPAGAÇÃO TRANSACIONAL EM CASCATA
      */
     @Transactional
+    @Auditable(action = AuditAction.UPDATE, entity = "Categoria de Demanda")
     public void alterarStatusCategoria(Integer categoriaId, boolean ativo) {
         CategoriaDemanda categoria = categoriaRepository.findById(categoriaId)
                 .orElseThrow(() -> new ResourceNotFoundException("Categoria não encontrada com o ID: " + categoriaId));
+
+        boolean statusAnterior = categoria.isAtivo();
+
         if (categoria.isAtivo() == ativo) {
+            AuditContextHolder.setFriendlyId(String.valueOf(categoria.getId()));
+            AuditContextHolder.setLogDetalhes(CatalogoAuditHelper.formatarStatusCategoria(
+                    categoria.getNome(), statusAnterior, ativo, CatalogoAuditHelper.CascataResumo.vazio()
+            ));
+
             return;
         }
-        categoria.setAtivo(ativo);
-        categoriaRepository.save(categoria);
-        if (!ativo) {
-            // DESABILITAR CATEGORIA
-            // 1. Localiza apenas as subcategorias que estão ativas imediatamente antes da operação
-            List<Subcategoria> subcategoriasAtivas = subcategoriaRepository.findByCategoriaIdAndAtivoTrue(categoriaId);
-            for (Subcategoria sub : subcategoriasAtivas) {
-                sub.setAtivo(false);
-                sub.setInativadoPorCascata(true); // Marca que foi inativada por cascata
-                subcategoriaRepository.save(sub);
-                // Propaga cascata para os tipos de serviço ativos desta subcategoria
-                List<TipoServico> tiposAtivos = tipoServicoRepository.findBySubcategoriaIdAndAtivoTrue(sub.getId());
-                for (TipoServico tipo : tiposAtivos) {
-                    tipo.setAtivo(false);
-                    tipo.setInativadoPorCascata(true);
-                    tipoServicoRepository.save(tipo);
-                }
-            }
-            // Subcategorias que já estavam com ativo == false permanecem com inativadoPorCascata == false
-        } else {
-            // HABILITAR CATEGORIA
-            // 1. Restaura SOMENTE as subcategorias que estão inativadas por cascata
-            List<Subcategoria> subcategoriasParaRestaurar =
-                    subcategoriaRepository.findByCategoriaIdAndInativadoPorCascataTrue(categoriaId);
-            for (Subcategoria sub : subcategoriasParaRestaurar) {
-                sub.setAtivo(true);
-                sub.setInativadoPorCascata(false);
-                subcategoriaRepository.save(sub);
-                // Restaura os tipos de serviço que também foram inativados por cascata
-                List<TipoServico> tiposParaRestaurar =
-                        tipoServicoRepository.findBySubcategoriaIdAndInativadoPorCascataTrue(sub.getId());
-                for (TipoServico tipo : tiposParaRestaurar) {
-                    tipo.setAtivo(true);
-                    tipo.setInativadoPorCascata(false);
-                    tipoServicoRepository.save(tipo);
-                }
-            }
-            // Subcategorias que estavam desabilitadas manualmente (inativadoPorCascata == false) permanecem desabilitadas!
-        }
+
+        CatalogoAuditHelper.CascataResumo cascata = aplicarStatusCategoriaComCascata(categoria, ativo);
+
+        AuditContextHolder.setFriendlyId(String.valueOf(categoria.getId()));
+        AuditContextHolder.setLogDetalhes(CatalogoAuditHelper.formatarStatusCategoria(
+                categoria.getNome(), statusAnterior, ativo, cascata
+        ));
+
+//        if (!ativo) {
+//            // DESABILITAR CATEGORIA
+//            // 1. Localiza apenas as subcategorias que estão ativas imediatamente antes da operação
+//            List<Subcategoria> subcategoriasAtivas = subcategoriaRepository.findByCategoriaIdAndAtivoTrue(categoriaId);
+//            for (Subcategoria sub : subcategoriasAtivas) {
+//                sub.setAtivo(false);
+//                sub.setInativadoPorCascata(true); // Marca que foi inativada por cascata
+//                subcategoriaRepository.save(sub);
+//                // Propaga cascata para os tipos de serviço ativos desta subcategoria
+//                List<TipoServico> tiposAtivos = tipoServicoRepository.findBySubcategoriaIdAndAtivoTrue(sub.getId());
+//                for (TipoServico tipo : tiposAtivos) {
+//                    tipo.setAtivo(false);
+//                    tipo.setInativadoPorCascata(true);
+//                    tipoServicoRepository.save(tipo);
+//                }
+//            }
+//            // Subcategorias que já estavam com ativo == false permanecem com inativadoPorCascata == false
+//        } else {
+//            // HABILITAR CATEGORIA
+//            // 1. Restaura SOMENTE as subcategorias que estão inativadas por cascata
+//            List<Subcategoria> subcategoriasParaRestaurar =
+//                    subcategoriaRepository.findByCategoriaIdAndInativadoPorCascataTrue(categoriaId);
+//            for (Subcategoria sub : subcategoriasParaRestaurar) {
+//                sub.setAtivo(true);
+//                sub.setInativadoPorCascata(false);
+//                subcategoriaRepository.save(sub);
+//                // Restaura os tipos de serviço que também foram inativados por cascata
+//                List<TipoServico> tiposParaRestaurar =
+//                        tipoServicoRepository.findBySubcategoriaIdAndInativadoPorCascataTrue(sub.getId());
+//                for (TipoServico tipo : tiposParaRestaurar) {
+//                    tipo.setAtivo(true);
+//                    tipo.setInativadoPorCascata(false);
+//                    tipoServicoRepository.save(tipo);
+//                }
+//            }
+//            // Subcategorias que estavam desabilitadas manualmente (inativadoPorCascata == false) permanecem desabilitadas!
+//        }
     }
 
     /**
      * ALTERAR O STATUS (ATIVO/INATIVO) DE UMA SUBCATEGORIA
     */
     @Transactional
+    @Auditable(action = AuditAction.UPDATE, entity = "Subcategoria de Manutenção")
     public void alterarStatusSubcategoria(Integer id, boolean ativo) {
         Subcategoria sub = subcategoriaRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Categoria não encontrada com o ID: " + id));
 
-        if (ativo) {
-            if (!sub.getCategoria().isAtivo()) {
-                throw new BusinessException("Não é possível habilitar a Categoria <strong>'"
-                        + sub.getNome().toUpperCase() + "'</strong> pois o Grupo <strong>'"
-                        + sub.getCategoria().getNome().toUpperCase() + "</strong>' ao qual ela pertence está desabilitado.");
-            }
+        if (ativo && !sub.getCategoria().isAtivo()) {
+            throw new BusinessException("Não é possível habilitar a Categoria <strong>'"
+                    + sub.getNome().toUpperCase() + "'</strong> pois o Grupo <strong>'"
+                    + sub.getCategoria().getNome().toUpperCase() + "</strong>' ao qual ela pertence está desabilitado.");
         }
 
+        boolean statusAnterior = sub.isAtivo();
+
         if (sub.isAtivo() == ativo) {
+            AuditContextHolder.setFriendlyId(String.valueOf(sub.getId()));
+            AuditContextHolder.setLogDetalhes(CatalogoAuditHelper.formatarStatusSubcategoria(
+                    sub.getNome(), statusAnterior, ativo, List.of()
+            ));
             return;
         }
 
@@ -416,6 +499,8 @@ public class CatalogoManutencaoService {
 
         subcategoriaRepository.save(sub);
 
+        List<String> tiposAfetados = new ArrayList<>();
+
         if (!ativo) {
             // Desabilitar tipos ativos vinculados
             List<TipoServico> tiposAtivos = tipoServicoRepository.findBySubcategoriaIdAndAtivoTrue(id);
@@ -423,6 +508,7 @@ public class CatalogoManutencaoService {
                 tipo.setAtivo(false);
                 tipo.setInativadoPorCascata(true);
                 tipoServicoRepository.save(tipo);
+                tiposAfetados.add(tipo.getNome());
             }
         } else {
             // Reabilitar apenas tipos inativados por cascata
@@ -432,14 +518,21 @@ public class CatalogoManutencaoService {
                 tipo.setAtivo(true);
                 tipo.setInativadoPorCascata(false);
                 tipoServicoRepository.save(tipo);
+                tiposAfetados.add(tipo.getNome());
             }
         }
+
+        AuditContextHolder.setFriendlyId(String.valueOf(sub.getId()));
+        AuditContextHolder.setLogDetalhes(CatalogoAuditHelper.formatarStatusSubcategoria(
+                sub.getNome(), statusAnterior, ativo, tiposAfetados
+        ));
     }
 
     /**
      * ALTERAR O STATUS (ATIVO/INATIVO) DE UM TIPO DE SERVIÇO
     */
     @Transactional
+    @Auditable(action = AuditAction.UPDATE, entity = "Tipo de Serviço")
     public void alterarStatusTipoServico(Integer id, boolean ativo) {
         TipoServico tipo = tipoServicoRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Tipo de serviço não encontrado com o ID: " + id));
@@ -457,10 +550,16 @@ public class CatalogoManutencaoService {
             }
         }
 
+        boolean statusAnterior = tipo.isAtivo();
         tipo.setAtivo(ativo);
         tipo.setInativadoPorCascata(false); // Ação manual explícit
 
         tipoServicoRepository.save(tipo);
+
+        AuditContextHolder.setFriendlyId(String.valueOf(tipo.getId()));
+        AuditContextHolder.setLogDetalhes(CatalogoAuditHelper.formatarStatusTipoServico(
+                tipo.getNome(), statusAnterior, ativo
+        ));
     }
 
     /**
@@ -510,6 +609,56 @@ public class CatalogoManutencaoService {
                 sub.getPrazoEstimadoDias(),
                 sub.isRequerTombamento()
         );
+    }
+
+    /**
+     * Helper privado compartilhado entre atualizarCategoria e alterarStatusCategoria
+     * para evitar self-invocation em méthod @Auditable e retornar os itens afetados em cascata.
+     */
+    private CatalogoAuditHelper.CascataResumo aplicarStatusCategoriaComCascata(CategoriaDemanda categoria, boolean ativo) {
+        categoria.setAtivo(ativo);
+        categoriaRepository.save(categoria);
+
+        List<String> subcategoriasAfetadas = new ArrayList<>();
+        List<String> tiposAfetados = new ArrayList<>();
+
+        if (!ativo) {
+            List<Subcategoria> subcategoriasAtivas = subcategoriaRepository.findByCategoriaIdAndAtivoTrue(categoria.getId());
+            for (Subcategoria sub : subcategoriasAtivas) {
+                sub.setAtivo(false);
+                sub.setInativadoPorCascata(true);
+                subcategoriaRepository.save(sub);
+                subcategoriasAfetadas.add(sub.getNome());
+
+                List<TipoServico> tiposAtivos = tipoServicoRepository.findBySubcategoriaIdAndAtivoTrue(sub.getId());
+                for (TipoServico tipo : tiposAtivos) {
+                    tipo.setAtivo(false);
+                    tipo.setInativadoPorCascata(true);
+                    tipoServicoRepository.save(tipo);
+                    tiposAfetados.add(tipo.getNome());
+                }
+            }
+        } else {
+            List<Subcategoria> subcategoriasParaRestaurar =
+                    subcategoriaRepository.findByCategoriaIdAndInativadoPorCascataTrue(categoria.getId());
+            for (Subcategoria sub : subcategoriasParaRestaurar) {
+                sub.setAtivo(true);
+                sub.setInativadoPorCascata(false);
+                subcategoriaRepository.save(sub);
+                subcategoriasAfetadas.add(sub.getNome());
+
+                List<TipoServico> tiposParaRestaurar =
+                        tipoServicoRepository.findBySubcategoriaIdAndInativadoPorCascataTrue(sub.getId());
+                for (TipoServico tipo : tiposParaRestaurar) {
+                    tipo.setAtivo(true);
+                    tipo.setInativadoPorCascata(false);
+                    tipoServicoRepository.save(tipo);
+                    tiposAfetados.add(tipo.getNome());
+                }
+            }
+        }
+
+        return new CatalogoAuditHelper.CascataResumo(subcategoriasAfetadas, tiposAfetados);
     }
 
 }
