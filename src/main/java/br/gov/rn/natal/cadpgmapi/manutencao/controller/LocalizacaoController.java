@@ -21,13 +21,15 @@ public class LocalizacaoController {
     private final LocalizacaoService localizacaoService;
 
     @GetMapping("/andares")
-    @Operation(summary = "Lista os andares disponíveis no prédio", description = "Retorna os valores fixos do enum AndarCodigo")
+    @Operation(summary = "Lista os andares disponíveis no prédio",
+            description = "Retorna os valores fixos do enum AndarCodigo")
     public ResponseEntity<List<AndarResponseDTO>> listarAndares() {
         return ResponseEntity.ok(localizacaoService.listarAndares());
     }
 
     @GetMapping("/salas")
-    @Operation(summary = "Lista as salas ativas filtradas por andar", description = "Retorna as salas ativas vinculadas ao andar informado")
+    @Operation(summary = "Lista as salas ativas filtradas por andar",
+            description = "Retorna as salas ativas vinculadas ao andar informado")
     public ResponseEntity<List<SalaResponseDTO>> listarSalasPorAndar(@RequestParam AndarCodigo andar) {
         return ResponseEntity.ok(localizacaoService.listarSalasPorAndar(andar));
     }

@@ -1,0 +1,115 @@
+package br.gov.rn.natal.cadpgmapi.inventario.service;
+
+import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
+import br.gov.rn.natal.cadpgmapi.exception.ResourceNotFoundException;
+import br.gov.rn.natal.cadpgmapi.inventario.domain.entity.DescricaoCaracteristica;
+import br.gov.rn.natal.cadpgmapi.inventario.domain.entity.TipoMovel;
+import br.gov.rn.natal.cadpgmapi.inventario.dto.request.DescricaoCaracteristicaRequestDTO;
+import br.gov.rn.natal.cadpgmapi.inventario.dto.response.DescricaoCaracteristicaResponseDTO;
+import br.gov.rn.natal.cadpgmapi.inventario.repository.DescricaoCaracteristicaRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class DescricaoCaracteristicaService {
+
+    private final DescricaoCaracteristicaRepository repository;
+    private final TipoMovelService tipoMovelService;
+
+    @Transactional(readOnly = true)
+    public List<DescricaoCaracteristicaResponseDTO> listarAtivasPorTipo(Integer tipoMovelId) {
+        // Valida se o TipoMovel existe
+        tipoMovelService.obterEntidadePorId(tipoMovelId);
+
+        return repository.findByTipoMovelIdAndAtivoTrueOrderByDescricaoAsc(tipoMovelId)
+                .stream()
+                .map(this::toResponseDTO)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<DescricaoCaracteristicaResponseDTO> listarPaginadoPorTipo(Integer tipoMovelId, Pageable pageable) {
+        if (tipoMovelId != null) {
+            tipoMovelService.obterEntidadePorId(tipoMovelId);
+            return repository.findByTipoMovelId(tipoMovelId, pageable).map(this::toResponseDTO);
+        }
+        return repository.findAll(pageable).map(this::toResponseDTO);
+    }
+
+    @Transactional(readOnly = true)
+    public DescricaoCaracteristicaResponseDTO buscarPorId(Integer id) {
+        return toResponseDTO(obterEntidadePorId(id));
+    }
+
+    @Transactional
+    public DescricaoCaracteristicaResponseDTO criar(DescricaoCaracteristicaRequestDTO dto) {
+        TipoMovel tipo = tipoMovelService.obterEntidadePorId(dto.tipoMovelId());
+        String descNormalizada = dto.descricao().trim();
+
+        if (repository.existsByTipoMovelIdAndDescricaoIgnoreCase(tipo.getId(), descNormalizada)) {
+            throw new BusinessException("Já existe a descrição '" + descNormalizada +
+                    "' cadastrada para este Tipo de Bem.");
+        }
+
+        DescricaoCaracteristica nova = DescricaoCaracteristica.builder()
+                .tipoMovel(tipo)
+                .descricao(descNormalizada)
+                .ativo(dto.ativo() != null ? dto.ativo() : true)
+                .build();
+
+        return toResponseDTO(repository.save(nova));
+    }
+
+    @Transactional
+    public DescricaoCaracteristicaResponseDTO atualizar(Integer id, DescricaoCaracteristicaRequestDTO dto) {
+        DescricaoCaracteristica existente = obterEntidadePorId(id);
+        TipoMovel tipo = tipoMovelService.obterEntidadePorId(dto.tipoMovelId());
+        String descNormalizada = dto.descricao().trim();
+
+        if (repository.existsByTipoMovelIdAndDescricaoIgnoreCaseAndIdNot(tipo.getId(), descNormalizada, id)) {
+            throw new BusinessException("Já existe outra descrição '" + descNormalizada +
+                    "' cadastrada para este Tipo de Bem.");
+        }
+
+        existente.setTipoMovel(tipo);
+        existente.setDescricao(descNormalizada);
+        if (dto.ativo() != null) {
+            existente.setAtivo(dto.ativo());
+        }
+
+        return toResponseDTO(repository.save(existente));
+    }
+
+    @Transactional
+    public void alterarStatus(Integer id, boolean ativo) {
+        DescricaoCaracteristica existente = obterEntidadePorId(id);
+        existente.setAtivo(ativo);
+        repository.save(existente);
+    }
+
+    @Transactional(readOnly = true)
+    public DescricaoCaracteristica obterEntidadePorId(Integer id) {
+        return repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Descrição/Característica não encontrada para o ID: " + id)
+                );
+    }
+
+    private DescricaoCaracteristicaResponseDTO toResponseDTO(DescricaoCaracteristica entity) {
+        return new DescricaoCaracteristicaResponseDTO(
+                entity.getId(),
+                entity.getTipoMovel().getId(),
+                entity.getTipoMovel().getNome(),
+                entity.getDescricao(),
+                entity.isAtivo(),
+                entity.getDataCriacao(),
+                entity.getDataAtualizacao()
+        );
+    }
+}
