@@ -2,7 +2,7 @@ spring:
   application:
     name: cad_pgm_api
   profiles:
-    active: dev # Se você não avisar nada, ele sobe como 'dev'
+    default: dev # Se você não avisar nada, ele sobe como 'dev'
   threads:
     virtual:
       enabled: true # Executa Tomcat e @Async em Virtual Threads (requer JDK 21+)

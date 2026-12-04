@@ -27,9 +27,17 @@ public class MinioConfig {
 
         // Passo 0: Inicialização Automática do Bucket
         try {
-            boolean found = client.bucketExists(BucketExistsArgs.builder().bucket(bucketName).build());
+            boolean found = client.bucketExists(
+                    BucketExistsArgs.builder()
+                            .bucket(bucketName)
+                            .build()
+            );
+
             if (!found) {
-                client.makeBucket(MakeBucketArgs.builder().bucket(bucketName).build());
+                client.makeBucket(MakeBucketArgs.builder()
+                        .bucket(bucketName)
+                        .build()
+                );
             }
         } catch (Exception e) {
             throw new RuntimeException("Erro ao inicializar bucket no MinIO", e);
