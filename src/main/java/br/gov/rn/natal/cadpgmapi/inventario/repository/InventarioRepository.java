@@ -18,9 +18,7 @@ public interface InventarioRepository extends JpaRepository<Inventario, Integer>
     boolean existsByNumeroTombo(String numeroTombo);
     boolean existsByNumeroTomboAndIdNot(String numeroTombo, Integer id);
     Optional<Inventario> findByNumeroTombo(String numeroTombo);
-//    boolean existsByTipoMovelId(Integer tipoMovelId);
-//    boolean existsByDescricaoCaracteristicaId(Integer descricaoCaracteristicaId);
-//    boolean existsBySalaId(Integer salaId);
+    boolean existsBySalaId(Integer salaId);
 
     @Query("""
         SELECT i FROM Inventario i

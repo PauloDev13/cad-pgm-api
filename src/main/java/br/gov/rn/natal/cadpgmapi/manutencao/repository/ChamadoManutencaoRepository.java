@@ -19,7 +19,8 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface ChamadoManutencaoRepository extends JpaRepository<ChamadoManutencao, Integer>, JpaSpecificationExecutor<ChamadoManutencao> {
+public interface ChamadoManutencaoRepository extends JpaRepository<ChamadoManutencao, Integer>,
+        JpaSpecificationExecutor<ChamadoManutencao> {
 
     @EntityGraph(attributePaths = {
             "solicitante", "solicitante.servidor",
@@ -27,13 +28,31 @@ public interface ChamadoManutencaoRepository extends JpaRepository<ChamadoManute
             "sala", "categoria", "subcategoria", "tipoServico", "requisicoesEcidade"})
     Optional<ChamadoManutencao> findDetailById(Integer id);
 
-    @EntityGraph(attributePaths = {"solicitante", "solicitante.servidor", "responsavel", "responsavel.servidor", "sala", "categoria", "tipoServico"})
+    @EntityGraph(attributePaths = {
+            "solicitante",
+            "solicitante.servidor",
+            "responsavel",
+            "responsavel.servidor",
+            "sala",
+            "categoria",
+            "tipoServico"
+    })
     Page<ChamadoManutencao> findBySolicitanteId(Integer solicitanteId, Pageable pageable);
 
     @NotNull
     @Override
-    @EntityGraph(attributePaths = {"solicitante", "solicitante.servidor", "responsavel", "responsavel.servidor", "sala", "categoria", "tipoServico"})
+    @EntityGraph(attributePaths = {
+            "solicitante",
+            "solicitante.servidor",
+            "responsavel",
+            "responsavel.servidor",
+            "sala",
+            "categoria",
+            "tipoServico"
+    })
     Page<ChamadoManutencao> findAll(@NotNull Specification<ChamadoManutencao> spec, @NotNull Pageable pageable);
+
+    boolean existsBySalaId(Integer salaId);
 
     @Query("SELECT COUNT(c) FROM ChamadoManutencao c WHERE c.criadoEm >= :inicioDoDia")
     long countChamadosCriadosApos(@Param("inicioDoDia") LocalDateTime inicioDoDia);
@@ -50,7 +69,8 @@ public interface ChamadoManutencaoRepository extends JpaRepository<ChamadoManute
         WHERE c.criadoEm BETWEEN :inicio AND :fim
           AND c.estado = :estado
     """)
-    long countPorEstadoNoPeriodo(@Param("inicio") LocalDateTime inicio, @Param("fim") LocalDateTime fim, @Param("estado") EstadoChamado estado);
+    long countPorEstadoNoPeriodo(@Param("inicio") LocalDateTime inicio, @Param("fim") LocalDateTime fim,
+                                 @Param("estado") EstadoChamado estado);
 
     @Query("""
         SELECT new br.gov.rn.natal.cadpgmapi.manutencao.dto.response.ItemAgrupadoDTO(c.tipoServico.nome, COUNT(c))
