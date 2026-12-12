@@ -51,14 +51,14 @@ public class SalaController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAuthority('admin') or (hasAuthority('almoxarifado') and hasAuthority('tramitador'))")
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc') or hasAllAuthorities('almoxarifado', 'tramitador')")
     @Operation(summary = "Cadastra uma nova sala")
     public ResponseEntity<SalaResponseDTO> criar(@Valid @RequestBody SalaRequestDTO dto) {
         return ResponseEntity.status(HttpStatus.CREATED).body(salaService.criar(dto));
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('admin') or (hasAuthority('almoxarifado') and hasAuthority('tramitador'))")
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc') or hasAllAuthorities('almoxarifado', 'tramitador')")
     @Operation(summary = "Atualiza os dados de uma sala existente")
     public ResponseEntity<SalaResponseDTO> atualizar(
             @PathVariable Integer id,
@@ -68,7 +68,7 @@ public class SalaController {
     }
 
     @PatchMapping("/{id}/status")
-    @PreAuthorize("hasAuthority('admin') or (hasAuthority('almoxarifado') and hasAuthority('tramitador'))")
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc') or hasAllAuthorities('almoxarifado', 'tramitador')")
     @Operation(summary = "Ativa ou desativa uma sala")
     public ResponseEntity<Void> alterarStatus(@PathVariable Integer id, @RequestParam boolean ativo) {
         salaService.alterarStatus(id, ativo);
@@ -76,7 +76,7 @@ public class SalaController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAuthority('admin') or (hasAuthority('almoxarifado') and hasAuthority('tramitador'))")
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc') or hasAllAuthorities('almoxarifado', 'tramitador')")
     @Operation(
             summary = "Exclui uma sala",
             description = "Exclui fisicamente a sala apenas se não houver chamados de manutenção ou itens " +

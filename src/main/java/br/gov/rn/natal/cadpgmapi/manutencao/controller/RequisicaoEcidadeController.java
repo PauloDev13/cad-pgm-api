@@ -27,7 +27,7 @@ public class RequisicaoEcidadeController {
         return ResponseEntity.ok(requisicaoService.listarPorChamado(chamadoId));
     }
     @PostMapping
-    @PreAuthorize("hasAuthority('almoxarifado') and hasAuthority('tramitador')")
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc') or hasAllAuthorities('almoxarifado', 'tramitador')")
     @Operation(summary = "Adiciona múltiplos números de requisição e-Cidade ao chamado")
     public ResponseEntity<List<RequisicaoEcidadeResponseDTO>> adicionarRequisicoes(
             @PathVariable Integer chamadoId,

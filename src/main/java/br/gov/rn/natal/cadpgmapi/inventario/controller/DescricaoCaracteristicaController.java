@@ -14,6 +14,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -27,6 +28,7 @@ public class DescricaoCaracteristicaController {
     private final DescricaoCaracteristicaService service;
 
     @GetMapping
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Lista Características com paginação, filtrando opcionalmente por tipo de bem")
     public ResponseEntity<Page<DescricaoCaracteristicaResponseDTO>> listarPaginado(
             @RequestParam(required = false) Integer tipoMovelId,
@@ -36,6 +38,7 @@ public class DescricaoCaracteristicaController {
     }
 
     @GetMapping("/por-tipo/{tipoMovelId}/ativas")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Filtro dinâmico: lista características ativas vinculadas ao Tipo de Bem informado (para combo em cascata)")
     public ResponseEntity<List<DescricaoCaracteristicaResponseDTO>> listarAtivasPorTipo(
             @PathVariable Integer tipoMovelId
@@ -44,12 +47,14 @@ public class DescricaoCaracteristicaController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Busca Característica por ID")
     public ResponseEntity<DescricaoCaracteristicaResponseDTO> buscarPorId(@PathVariable Integer id) {
         return ResponseEntity.ok(service.buscarPorId(id));
     }
 
     @PostMapping
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc', 'almoxarifado')")
     @Operation(summary = "Cadastra uma nova Característica vinculada a um Tipo de Bem")
     public ResponseEntity<DescricaoCaracteristicaResponseDTO> criar(
             @Valid @RequestBody DescricaoCaracteristicaRequestDTO dto
@@ -58,6 +63,7 @@ public class DescricaoCaracteristicaController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc', 'almoxarifado')")
     @Operation(summary = "Atualiza uma Característica existente")
     public ResponseEntity<DescricaoCaracteristicaResponseDTO> atualizar(
             @PathVariable Integer id,
@@ -67,6 +73,7 @@ public class DescricaoCaracteristicaController {
     }
 
     @PatchMapping("/{id}/status")
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc', 'almoxarifado')")
     @Operation(summary = "Ativa ou desativa uma Característica")
     public ResponseEntity<Void> alterarStatus(@PathVariable Integer id, @RequestParam boolean ativo) {
         service.alterarStatus(id, ativo);

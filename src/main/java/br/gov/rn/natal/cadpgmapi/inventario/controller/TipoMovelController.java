@@ -14,6 +14,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -28,6 +29,7 @@ public class TipoMovelController {
     private final TipoMovelService service;
 
     @GetMapping
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Lista Tipos de Bem com paginação e busca por nome")
     public ResponseEntity<Page<TipoMovelResponseDTO>> listarPaginado(
             @RequestParam(required = false) String termo,
@@ -37,24 +39,28 @@ public class TipoMovelController {
     }
 
     @GetMapping("/ativos")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Lista todos os Tipos de Bem ativos (para preenchimento de dropdowns)")
     public ResponseEntity<List<TipoMovelResponseDTO>> listarAtivos() {
         return ResponseEntity.ok(service.listarAtivos());
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Busca Tipo de Bem por ID")
     public ResponseEntity<TipoMovelResponseDTO> buscarPorId(@PathVariable Integer id) {
         return ResponseEntity.ok(service.buscarPorId(id));
     }
 
     @PostMapping
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc')")
     @Operation(summary = "Cadastra um novo Tipo de Bem")
     public ResponseEntity<TipoMovelResponseDTO> criar(@Valid @RequestBody TipoMovelRequestDTO dto) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.criar(dto));
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc')")
     @Operation(summary = "Atualiza um Tipo de Bem existente")
     public ResponseEntity<TipoMovelResponseDTO> atualizar(
             @PathVariable Integer id,
@@ -64,6 +70,7 @@ public class TipoMovelController {
     }
 
     @PatchMapping("/{id}/status")
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc')")
     @Operation(summary = "Ativa ou desativa um Tipo de Bem")
     public ResponseEntity<Void> alterarStatus(@PathVariable Integer id, @RequestParam boolean ativo) {
         service.alterarStatus(id, ativo);

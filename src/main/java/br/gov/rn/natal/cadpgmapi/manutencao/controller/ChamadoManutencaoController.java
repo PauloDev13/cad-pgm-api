@@ -42,6 +42,7 @@ public class ChamadoManutencaoController {
     }
 
     @GetMapping("/meus")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Lista os chamados do usuário solicitante autenticado", description = "Paginação e ordenação padrão decrescente por criadoEm.")
     public ResponseEntity<Page<ChamadoResumoResponseDTO>> listarMeusChamados(
             @ParameterObject @PageableDefault(sort = "criadoEm", direction = Sort.Direction.DESC) Pageable pageable
@@ -50,7 +51,7 @@ public class ChamadoManutencaoController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAuthority('almoxarifado') and hasAuthority('tramitador')")
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc') or hasAllAuthorities('almoxarifado', 'tramitador')")
     @Operation(summary = "Consulta a fila geral de chamados",
             description = "Acesso restrito à equipe autorizada do almoxarifado e administradores.")
     public ResponseEntity<Page<ChamadoResumoResponseDTO>> listarFilaGeral(
@@ -76,7 +77,7 @@ public class ChamadoManutencaoController {
 
     // 2. Dropdown de Responsáveis: Apenas 'almoxarifado' E 'tramitador' podem visualizar a lista para atribuir
     @GetMapping("/responsaveis-disponiveis")
-    @PreAuthorize("hasAuthority('almoxarifado') and hasAuthority('tramitador')")
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc') or hasAllAuthorities('almoxarifado', 'tramitador')")
     @Operation(summary = "Lista servidores do almoxarifado aptos para receber atribuição de chamados")
     public ResponseEntity<List<ResponsavelComboResponseDTO>> listarResponsaveisDisponiveis() {
         return ResponseEntity.ok(chamadoService.listarResponsaveisDisponiveis());
@@ -84,7 +85,7 @@ public class ChamadoManutencaoController {
 
     // 3. Atribuição: Requer roles 'almoxarifado' E 'tramitador'
     @PostMapping("/{id}/atribuicao")
-    @PreAuthorize("hasAuthority('almoxarifado') and hasAuthority('tramitador')")
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc') or hasAllAuthorities('almoxarifado', 'tramitador')")
     @Operation(summary = "Atribui ou reatribui o chamado a um servidor do almoxarifado",
             description = "Requer autoridade MANUTENCAO_ATENDER.")
     public ResponseEntity<ChamadoDetalheResponseDTO> atribuirResponsavel(
@@ -96,7 +97,7 @@ public class ChamadoManutencaoController {
 
     // 4. Iniciar: Requer roles 'almoxarifado' E 'tramitador'
     @PostMapping("/{id}/iniciar")
-    @PreAuthorize("hasAuthority('almoxarifado') and hasAuthority('tramitador')")
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc') or hasAllAuthorities('almoxarifado', 'tramitador')")
     @Operation(summary = "Inicia o atendimento operacional do chamado",
             description = "Transiciona de ATRIBUIDO para EM_ATENDIMENTO.")
     public ResponseEntity<ChamadoDetalheResponseDTO> iniciarAtendimento(
@@ -108,7 +109,7 @@ public class ChamadoManutencaoController {
 
     // 5. Concluir: Requer roles 'almoxarifado' E 'tramitador'
     @PostMapping("/{id}/concluir")
-    @PreAuthorize("hasAuthority('almoxarifado') and hasAuthority('tramitador')")
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc') or hasAllAuthorities('almoxarifado', 'tramitador')")
     @Operation(summary = "Conclui a execução do chamado",
             description = "Transiciona de EM_ATENDIMENTO para CONCLUIDO.")
     public ResponseEntity<ChamadoDetalheResponseDTO> concluirAtendimento(
@@ -132,7 +133,7 @@ public class ChamadoManutencaoController {
 
     // 7. Atualização de Dados Administrativos: Requer roles 'almoxarifado' E 'tramitador'
     @PatchMapping("/{id}/dados-administrativos")
-    @PreAuthorize("hasAuthority('almoxarifado') and hasAuthority('tramitador')")
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc') or hasAllAuthorities('almoxarifado', 'tramitador')")
     @Operation(summary = "Atualiza dados administrativos do chamado (prioridade, prazo de conclusão, tombo e e-Cidade)",
             description = "Operação restrita à equipe do almoxarifado/tramitadores para manutenção de metadados " +
                     "operacionais e integrações sem alterar o estado do chamado."

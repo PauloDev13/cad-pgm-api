@@ -21,6 +21,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -39,6 +40,7 @@ public class InventarioController {
     private final DocumentoStorageService storageService;
 
     @GetMapping
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Lista itens de inventário com paginação e filtros dinâmicos")
     public ResponseEntity<Page<InventarioResponseDTO>> listarComFiltros(
             @RequestParam(required = false) String termo,
@@ -53,30 +55,35 @@ public class InventarioController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Busca item de inventário por ID")
     public ResponseEntity<InventarioResponseDTO> buscarPorId(@PathVariable Integer id) {
         return ResponseEntity.ok(service.buscarPorId(id));
     }
 
     @GetMapping("/por-tombo/{numeroTombo}")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Busca item de inventário pelo número de tombamento")
     public ResponseEntity<InventarioResponseDTO> buscarPorTombo(@PathVariable String numeroTombo) {
         return ResponseEntity.ok(service.buscarPorTombo(numeroTombo));
     }
 
     @GetMapping("/estados-conservacao")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Lista os valores disponíveis do enum EstadoConservacao")
     public ResponseEntity<List<EstadoConservacaoResponseDTO>> listarEstadosConservacao() {
         return ResponseEntity.ok(service.listarEstadosConservacao());
     }
 
     @PostMapping
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc', 'almoxarifado')")
     @Operation(summary = "Cadastra um novo registro de tombamento")
     public ResponseEntity<InventarioResponseDTO> criar(@Valid @RequestBody InventarioRequestDTO dto) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.criar(dto));
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc', 'almoxarifado')")
     @Operation(summary = "Atualiza um registro de tombamento existente")
     public ResponseEntity<InventarioResponseDTO> atualizar(
             @PathVariable Integer id,
@@ -86,6 +93,7 @@ public class InventarioController {
     }
 
     @PatchMapping("/{id}/status")
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc', 'almoxarifado')")
     @Operation(summary = "Ativa ou desativa um registro de inventário")
     public ResponseEntity<Void> alterarStatus(@PathVariable Integer id, @RequestParam boolean ativo) {
         service.alterarStatus(id, ativo);
@@ -97,6 +105,7 @@ public class InventarioController {
     // ==========================================
 
     @PostMapping(value = "/{id}/foto", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc', 'almoxarifado')")
     @Operation(summary = "Realiza o upload ou substituição da foto do bem no MinIO")
     public ResponseEntity<Void> uploadFoto(
             @PathVariable Integer id,
@@ -107,6 +116,7 @@ public class InventarioController {
     }
 
     @GetMapping("/{id}/foto")
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc', 'almoxarifado')")
     @Operation(summary = "Recupera o stream binário da foto do bem no MinIO")
     public ResponseEntity<InputStreamResource> obterFoto(@PathVariable Integer id) throws IOException {
         String fotoPath = service.obterFotoPath(id);
@@ -124,6 +134,7 @@ public class InventarioController {
     }
 
     @DeleteMapping("/{id}/foto")
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc', 'almoxarifado')")
     @Operation(summary = "Remove a foto do bem no MinIO")
     public ResponseEntity<Void> removerFoto(@PathVariable Integer id) throws IOException {
         service.removerFoto(id);

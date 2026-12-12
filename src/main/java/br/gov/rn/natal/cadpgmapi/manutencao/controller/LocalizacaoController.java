@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -21,6 +22,7 @@ public class LocalizacaoController {
     private final LocalizacaoService localizacaoService;
 
     @GetMapping("/andares")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Lista os andares disponíveis no prédio",
             description = "Retorna os valores fixos do enum AndarCodigo")
     public ResponseEntity<List<AndarResponseDTO>> listarAndares() {
@@ -28,6 +30,7 @@ public class LocalizacaoController {
     }
 
     @GetMapping("/salas")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Lista as salas ativas filtradas por andar",
             description = "Retorna as salas ativas vinculadas ao andar informado")
     public ResponseEntity<List<SalaResponseDTO>> listarSalasPorAndar(@RequestParam AndarCodigo andar) {
