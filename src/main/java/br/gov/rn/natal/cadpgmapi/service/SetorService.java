@@ -1,5 +1,6 @@
 package br.gov.rn.natal.cadpgmapi.service;
 
+import br.gov.rn.natal.cadpgmapi.config.CacheNames;
 import br.gov.rn.natal.cadpgmapi.dto.request.SetorRequestDTO;
 import br.gov.rn.natal.cadpgmapi.dto.response.SetorResponseDTO;
 import br.gov.rn.natal.cadpgmapi.entity.Setor;
@@ -7,7 +8,6 @@ import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
 import br.gov.rn.natal.cadpgmapi.mapper.SetorMapper;
 import br.gov.rn.natal.cadpgmapi.repository.SetorRepository;
 import br.gov.rn.natal.cadpgmapi.service.generic.BaseNameGenericService;
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -33,9 +33,9 @@ public class SetorService extends BaseNameGenericService<Setor, SetorRequestDTO,
 
     // CACHE DA LISTA DE DROPDOWNS (Sobrescrevendo o método avô)
     @Override
-    @Cacheable(value = "setoresCache")
+    @Cacheable(value = CacheNames.SETORES)
     public List<SetorResponseDTO> findAllSelect(){
-        return super.findAllSelect();
+        return List.copyOf(super.findAllSelect());
     }
 
     // ================================================================

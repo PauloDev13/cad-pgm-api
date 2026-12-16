@@ -3,6 +3,7 @@ package br.gov.rn.natal.cadpgmapi.manutencao.service;
 import br.gov.rn.natal.cadpgmapi.audit.AuditContextHolder;
 import br.gov.rn.natal.cadpgmapi.audit.annotations.Auditable;
 import br.gov.rn.natal.cadpgmapi.audit.enums.AuditAction;
+import br.gov.rn.natal.cadpgmapi.config.CacheNames;
 import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
 import br.gov.rn.natal.cadpgmapi.exception.ResourceNotFoundException;
 import br.gov.rn.natal.cadpgmapi.manutencao.audit.CatalogoAuditHelper;
@@ -18,7 +19,10 @@ import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.TipoServicoResponseDTO;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.CategoriaRepository;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.SubcategoriaRepository;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.TipoServicoRepository;
+import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -34,6 +38,7 @@ public class CatalogoManutencaoService {
     private final CategoriaRepository categoriaRepository;
     private final TipoServicoRepository tipoServicoRepository;
     private final SubcategoriaRepository subcategoriaRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
                     // ==============================
                     //          TABELAS
@@ -93,6 +98,7 @@ public class CatalogoManutencaoService {
      LISTA TODAS AS CATEGORIAS ATIVAS (DROPDOWN EM CASCATA - NÍVEL 1)
      */
     @Transactional(readOnly = true)
+    @Cacheable(CacheNames.MANUTENCAO_CATEGORIAS_ATIVAS)
     public List<CategoriaDemandaResponseDTO> listarCategoriasAtivas() {
         return categoriaRepository.findAllByOrderByOrdemExibicaoAscNomeAsc()
                 .stream()
@@ -104,6 +110,7 @@ public class CatalogoManutencaoService {
      * LISTA TODAS AS SUBCATEGORIAS ATIVAS POR CATEGORIA (DROPDOWN EM CASCATA - NÍVEL 2)
      */
     @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.MANUTENCAO_SUBCATEGORIAS_POR_CAT, key = "#categoriaId")
     public List<SubcategoriaResponseDTO> listarSubcategoriasAtivasPorCategoria(Integer categoriaId) {
         return subcategoriaRepository.findByCategoriaIdAndAtivoTrueOrderByOrdemExibicaoAscNomeAsc(categoriaId)
                 .stream()
@@ -115,6 +122,7 @@ public class CatalogoManutencaoService {
      * LISTA TODAS AS SUBCATEGORIAS ATIVAS POR CATEGORIA (DROPDOWN EM CASCATA - NÍVEL 2)
      */
     @Transactional(readOnly = true)
+    @Cacheable(CacheNames.MANUTENCAO_SUBCATEGORIAS_ATIVAS)
     public List<SubcategoriaResponseDTO> listarSubcategoriasAtivas() {
         return subcategoriaRepository.findAllByOrderByOrdemExibicaoAscNomeAsc()
                 .stream()
@@ -126,6 +134,7 @@ public class CatalogoManutencaoService {
     * LISTA TOS TIPOS DE SERVIÇOS ATIVOS POR SUBCATEGORIA (DROPDOWN EM CASCATA - NÍVEL 3)
    */
     @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.MANUTENCAO_TIPOS_POR_SUB, key = "#subcategoriaId")
     public List<TipoServicoResponseDTO> listarTiposAtivosPorSubcategoria(Integer subcategoriaId) {
         return tipoServicoRepository.findBySubcategoriaIdAndAtivoTrueOrderByOrdemExibicaoAscNomeAsc(subcategoriaId)
                 .stream()
@@ -158,6 +167,8 @@ public class CatalogoManutencaoService {
 
         AuditContextHolder.setFriendlyId(String.valueOf(salva.getId()));
         AuditContextHolder.setLogDetalhes(CatalogoAuditHelper.formatarInclusaoCategoria(salva));
+
+        eventPublisher.publishEvent(new EntityChangeEvent(salva));
 
         return toCategoriaDTO(salva);
     }
@@ -200,6 +211,8 @@ public class CatalogoManutencaoService {
 
         AuditContextHolder.setFriendlyId(String.valueOf(salva.getId()));
         AuditContextHolder.setLogDetalhes(CatalogoAuditHelper.formatarInclusaoSubcategoria(salva));
+
+        eventPublisher.publishEvent(new EntityChangeEvent(salva));
 
         return toSubcategoriaDTO(salva);
     }
@@ -244,6 +257,8 @@ public class CatalogoManutencaoService {
         AuditContextHolder.setFriendlyId(String.valueOf(salvo.getId()));
         AuditContextHolder.setLogDetalhes(CatalogoAuditHelper.formatarInclusaoTipoServico(salvo));
 
+        eventPublisher.publishEvent(new EntityChangeEvent(salvo));
+
         return toTipoDTO(salvo);
     }
 
@@ -286,6 +301,8 @@ public class CatalogoManutencaoService {
         AuditContextHolder.setLogDetalhes(
                 CatalogoAuditHelper.formatarAtualizacaoCategoria(antes, depois, cascata)
         );
+
+        eventPublisher.publishEvent(new EntityChangeEvent(cat));
 
         return toCategoriaDTO(cat);
     }
@@ -345,6 +362,8 @@ public class CatalogoManutencaoService {
         AuditContextHolder.setFriendlyId(String.valueOf(salva.getId()));
         AuditContextHolder.setLogDetalhes(CatalogoAuditHelper.formatarAtualizacaoSubcategoria(antes, depois));
 
+        eventPublisher.publishEvent(new EntityChangeEvent(salva));
+
         return toSubcategoriaDTO(salva);
     }
 
@@ -396,6 +415,8 @@ public class CatalogoManutencaoService {
         AuditContextHolder.setFriendlyId(String.valueOf(salvo.getId()));
         AuditContextHolder.setLogDetalhes(CatalogoAuditHelper.formatarAtualizacaoTipoServico(antes, depois));
 
+        eventPublisher.publishEvent(new EntityChangeEvent(salvo));
+
         return toTipoDTO(salvo);
     }
 
@@ -430,43 +451,7 @@ public class CatalogoManutencaoService {
                 categoria.getNome(), statusAnterior, ativo, cascata
         ));
 
-//        if (!ativo) {
-//            // DESABILITAR CATEGORIA
-//            // 1. Localiza apenas as subcategorias que estão ativas imediatamente antes da operação
-//            List<Subcategoria> subcategoriasAtivas = subcategoriaRepository.findByCategoriaIdAndAtivoTrue(categoriaId);
-//            for (Subcategoria sub : subcategoriasAtivas) {
-//                sub.setAtivo(false);
-//                sub.setInativadoPorCascata(true); // Marca que foi inativada por cascata
-//                subcategoriaRepository.save(sub);
-//                // Propaga cascata para os tipos de serviço ativos desta subcategoria
-//                List<TipoServico> tiposAtivos = tipoServicoRepository.findBySubcategoriaIdAndAtivoTrue(sub.getId());
-//                for (TipoServico tipo : tiposAtivos) {
-//                    tipo.setAtivo(false);
-//                    tipo.setInativadoPorCascata(true);
-//                    tipoServicoRepository.save(tipo);
-//                }
-//            }
-//            // Subcategorias que já estavam com ativo == false permanecem com inativadoPorCascata == false
-//        } else {
-//            // HABILITAR CATEGORIA
-//            // 1. Restaura SOMENTE as subcategorias que estão inativadas por cascata
-//            List<Subcategoria> subcategoriasParaRestaurar =
-//                    subcategoriaRepository.findByCategoriaIdAndInativadoPorCascataTrue(categoriaId);
-//            for (Subcategoria sub : subcategoriasParaRestaurar) {
-//                sub.setAtivo(true);
-//                sub.setInativadoPorCascata(false);
-//                subcategoriaRepository.save(sub);
-//                // Restaura os tipos de serviço que também foram inativados por cascata
-//                List<TipoServico> tiposParaRestaurar =
-//                        tipoServicoRepository.findBySubcategoriaIdAndInativadoPorCascataTrue(sub.getId());
-//                for (TipoServico tipo : tiposParaRestaurar) {
-//                    tipo.setAtivo(true);
-//                    tipo.setInativadoPorCascata(false);
-//                    tipoServicoRepository.save(tipo);
-//                }
-//            }
-//            // Subcategorias que estavam desabilitadas manualmente (inativadoPorCascata == false) permanecem desabilitadas!
-//        }
+        eventPublisher.publishEvent(new EntityChangeEvent(cascata));
     }
 
     /**
@@ -526,6 +511,8 @@ public class CatalogoManutencaoService {
         AuditContextHolder.setLogDetalhes(CatalogoAuditHelper.formatarStatusSubcategoria(
                 sub.getNome(), statusAnterior, ativo, tiposAfetados
         ));
+
+        eventPublisher.publishEvent(new EntityChangeEvent(sub));
     }
 
     /**
@@ -560,6 +547,8 @@ public class CatalogoManutencaoService {
         AuditContextHolder.setLogDetalhes(CatalogoAuditHelper.formatarStatusTipoServico(
                 tipo.getNome(), statusAnterior, ativo
         ));
+
+        eventPublisher.publishEvent(new EntityChangeEvent(tipo));
     }
 
     /**

@@ -6,6 +6,7 @@ import br.gov.rn.natal.cadpgmapi.audit.enums.AuditAction;
 import br.gov.rn.natal.cadpgmapi.audit.utils.AuditDiffUtil;
 import br.gov.rn.natal.cadpgmapi.auth.dto.response.AdminResetPasswordResponseDTO;
 import br.gov.rn.natal.cadpgmapi.auth.mappers.RegisterUserMapper;
+import br.gov.rn.natal.cadpgmapi.config.CacheNames;
 import br.gov.rn.natal.cadpgmapi.dto.request.UsuarioRegisterRequestDTO;
 import br.gov.rn.natal.cadpgmapi.dto.request.UsuarioRequestDTO;
 import br.gov.rn.natal.cadpgmapi.dto.response.ServidorComboDTO;
@@ -20,9 +21,11 @@ import br.gov.rn.natal.cadpgmapi.mapper.UsuarioUpdateMapper;
 import br.gov.rn.natal.cadpgmapi.repository.ServidorRepository;
 import br.gov.rn.natal.cadpgmapi.repository.UsuarioRepository;
 import br.gov.rn.natal.cadpgmapi.service.generic.BaseGenericService;
+import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -106,6 +109,8 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
         usuarioRepository.saveAndFlush(existingUsuario);
         entityManager.refresh(existingUsuario);
 
+        eventPublisher.publishEvent(new EntityChangeEvent(existingUsuario));
+
         // 3. Tira o SNAPSHOT NOVO
         UsuarioResponseDTO newSnapshot = mapper.toDto(existingUsuario);
 
@@ -143,6 +148,8 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
 
         repository.saveAndFlush(existingUsuario);
         entityManager.refresh(existingUsuario);
+
+        eventPublisher.publishEvent(new EntityChangeEvent(existingUsuario));
 
         // 2. Snapshot Novo
         UsuarioResponseDTO newSnapshot = mapper.toDto(existingUsuario);
@@ -204,6 +211,7 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.SERVIDORES_DISPONIVEIS_USUARIO)
     public List<ServidorComboDTO> findServidoresDisponiveis() {
         return usuarioRepository.findServidoresSemUsuario();
     }

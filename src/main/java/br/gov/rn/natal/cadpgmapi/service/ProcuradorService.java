@@ -1,5 +1,6 @@
 package br.gov.rn.natal.cadpgmapi.service;
 
+import br.gov.rn.natal.cadpgmapi.config.CacheNames;
 import br.gov.rn.natal.cadpgmapi.dto.request.ProcuradorRequestDTO;
 import br.gov.rn.natal.cadpgmapi.dto.response.ProcuradorResponseDTO;
 import br.gov.rn.natal.cadpgmapi.dto.response.ProcuradorSelectDTO;
@@ -36,20 +37,29 @@ public class ProcuradorService extends
     }
 
     @Transactional(readOnly = true)
-    @Cacheable(value = "procuradoresCache")
+    @Cacheable(value = CacheNames.PROCURADORES) // Uso da constante centralizada em CacheNames.
     public List<ProcuradorSelectDTO> listarProcuradoresSelect() {
-//        return procuradorRepository.findAllToCombo();
         return procuradorRepository.findAllToCombo()
                 .stream()
                 .toList();
     }
 
+    // Cobre também o endpoint herdado GET /api/v1/procuradores/select (BaseController)
+    @Override
+    @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.PROCURADORES_FULL)
+    public List<ProcuradorResponseDTO> findAllSelect() {
+        return List.copyOf(super.findAllSelect());
+    }
+
     /**
      * Retorna a lista de procuradores cujos certificados digitais
      * vencem exatamente daqui a 7 dias a contar da data atual.
+     * Inclui a data corrente na chave (yyyy-MM-dd) para evitar que chamadas noturnas
+     *  sirvam dados defasados ao CertificadoSchedulerService na virada do dia.
      */
     @Transactional(readOnly = true)
-    @Cacheable(value = "certificadosCache")
+    @Cacheable(value = CacheNames.CERTIFICADOS_A_VENCER, key = "T(java.time.LocalDate).now().toString()")
     public List<ProcuradorResponseDTO> listarCertificadosProximosDoVencimento() {
         LocalDate dataAlvo = LocalDate.now().plusDays(7);
         LocalDateTime inicioDia = dataAlvo.atStartOfDay();

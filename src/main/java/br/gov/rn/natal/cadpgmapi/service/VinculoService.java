@@ -1,5 +1,6 @@
 package br.gov.rn.natal.cadpgmapi.service;
 
+import br.gov.rn.natal.cadpgmapi.config.CacheNames;
 import br.gov.rn.natal.cadpgmapi.dto.request.VinculoRequestDTO;
 import br.gov.rn.natal.cadpgmapi.dto.response.VinculoResponseDTO;
 import br.gov.rn.natal.cadpgmapi.entity.Vinculo;
@@ -32,9 +33,9 @@ public class VinculoService extends BaseNameGenericService<Vinculo, VinculoReque
 
     // CACHE DA LISTA DE DROPDOWNS (Sobrescrevendo o método avô)
     @Override
-    @Cacheable(value = "vinculosCache")
+    @Cacheable(value = CacheNames.VINCULOS)
     public List<VinculoResponseDTO> findAllSelect() {
-        return super.findAllSelect();
+        return List.copyOf(super.findAllSelect());
     }
 
     // ================================================================

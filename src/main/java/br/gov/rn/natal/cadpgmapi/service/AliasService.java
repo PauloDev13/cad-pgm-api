@@ -1,5 +1,6 @@
 package br.gov.rn.natal.cadpgmapi.service;
 
+import br.gov.rn.natal.cadpgmapi.config.CacheNames;
 import br.gov.rn.natal.cadpgmapi.dto.request.AliasRequestDTO;
 import br.gov.rn.natal.cadpgmapi.dto.response.AliasResponseDTO;
 import br.gov.rn.natal.cadpgmapi.entity.Alias;
@@ -35,9 +36,9 @@ public class AliasService extends BaseGenericService<Alias, AliasRequestDTO, Ali
 
     // CACHE DA LISTA DE DROPDOWNS (Sobrescrevendo o método avô)
     @Override
-    @Cacheable(value = "aliasesCache")
+    @Cacheable(value = CacheNames.ALIASES)
     public List<AliasResponseDTO> findAllSelect() {
-        return super.findAllSelect();
+        return List.copyOf(super.findAllSelect());
     }
 
     // ================================================================

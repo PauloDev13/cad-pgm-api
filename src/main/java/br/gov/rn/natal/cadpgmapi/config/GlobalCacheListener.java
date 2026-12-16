@@ -1,6 +1,12 @@
 package br.gov.rn.natal.cadpgmapi.config;
 
 import br.gov.rn.natal.cadpgmapi.entity.*;
+import br.gov.rn.natal.cadpgmapi.inventario.domain.entity.DescricaoCaracteristica;
+import br.gov.rn.natal.cadpgmapi.inventario.domain.entity.TipoMovel;
+import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.CategoriaDemanda;
+import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.Sala;
+import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.Subcategoria;
+import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.TipoServico;
 import br.gov.rn.natal.cadpgmapi.notifications.SseNotificationService;
 import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
 import org.springframework.cache.CacheManager;
@@ -8,6 +14,8 @@ import org.springframework.context.event.EventListener;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 @Component
 public class GlobalCacheListener {
@@ -21,42 +29,110 @@ public class GlobalCacheListener {
     }
 
     // Fica escutando os eventos silenciosamente
-    @EventListener
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onEntityChange(EntityChangeEvent event) {
         Object entity = event.getEntity();
-        // Se a entidade que mudou foi um Servidor, limpamos o cache do Dashboard!
+
         if (entity instanceof Servidor) {
-            clearCache("dashboardResumoCache");
-            clearCache("servidoresCache");
+            clearCaches(
+                    CacheNames.DASHBOARD_RESUMO,
+                    CacheNames.SERVIDORES,
+                    CacheNames.ANIVERSARIANTES,
+                    CacheNames.FOLHA_PONTO,
+                    CacheNames.VINCULOS_PROCURADOR,
+                    CacheNames.VINCULOS_SISTEMA,
+                    CacheNames.SERVIDORES_DISPONIVEIS_USUARIO,
+                    CacheNames.MANUTENCAO_RESPONSAVEIS
+            );
         }
+
+        // Usuário afeta hasUsuario/usuarioId em servidoresCache e os combos de disponibilidade
+        else if (entity instanceof Usuario) {
+            clearCaches(
+                    CacheNames.SERVIDORES,
+                    CacheNames.SERVIDORES_DISPONIVEIS_USUARIO,
+                    CacheNames.MANUTENCAO_RESPONSAVEIS
+            );
+        }
+
+        // Invalidação cruzada garante consistência nos DTOs compostos de ServidorResponseDTO e relatórios.
         else if (entity instanceof Alias) {
-            clearCache("aliasesCache");
+            clearCaches(CacheNames.ALIASES, CacheNames.SERVIDORES);
         }
         else if (entity instanceof Procurador) {
-            clearCache("procuradoresCache");
-            clearCache("certificadosCache");
+            clearCaches(
+                    CacheNames.PROCURADORES,
+                    CacheNames.PROCURADORES_FULL,
+                    CacheNames.CERTIFICADOS_A_VENCER,
+                    CacheNames.SERVIDORES,
+                    CacheNames.VINCULOS_PROCURADOR
+            );
         }
         else if (entity instanceof Cargo) {
-            clearCache("cargosCache");
+            clearCaches(
+                    CacheNames.CARGOS,
+                    CacheNames.SERVIDORES,
+                    CacheNames.FOLHA_PONTO,
+                    CacheNames.ANIVERSARIANTES
+            );
         }
         else if (entity instanceof Setor) {
-            clearCache("setoresCache");
+            clearCaches(CacheNames.SETORES,
+                    CacheNames.SERVIDORES,
+                    CacheNames.FOLHA_PONTO,
+                    CacheNames.ANIVERSARIANTES,
+                    CacheNames.VINCULOS_PROCURADOR
+            );
         }
         else if (entity instanceof Sistema) {
-            clearCache("sistemasCache");
+            clearCaches(
+                    CacheNames.SISTEMAS,
+                    CacheNames.SERVIDORES,
+                    CacheNames.VINCULOS_SISTEMA
+            );
         }
         else if (entity instanceof Status) {
-            clearCache("statusCache");
+            clearCaches(
+                    CacheNames.STATUS,
+                    CacheNames.SERVIDORES,
+                    CacheNames.DASHBOARD_RESUMO,
+                    CacheNames.FOLHA_PONTO,
+                    CacheNames.ANIVERSARIANTES
+            );
         }
         else if (entity instanceof Vinculo) {
-            clearCache("vinculosCache");
+            clearCaches(
+                    CacheNames.VINCULOS,
+                    CacheNames.SERVIDORES,
+                    CacheNames.DASHBOARD_RESUMO,
+                    CacheNames.FOLHA_PONTO
+            );
         }
         else if (entity instanceof Feriado) {
-            clearCache("feriadosCache");
+            clearCaches(CacheNames.FERIADOS);
+        }
+        // [ADICIONAR AQUI]: Invalidação unificada para Catálogo de Manutenção, Salas e Auxiliares de Inventário
+        else if (entity instanceof CategoriaDemanda || entity instanceof Subcategoria || entity instanceof TipoServico) {
+            clearCaches(
+                    CacheNames.MANUTENCAO_CATEGORIAS_ATIVAS,
+                    CacheNames.MANUTENCAO_SUBCATEGORIAS_ATIVAS,
+                    CacheNames.MANUTENCAO_SUBCATEGORIAS_POR_CAT,
+                    CacheNames.MANUTENCAO_TIPOS_POR_SUB
+            );
+        }
+        else if (entity instanceof Sala) {
+            clearCaches(CacheNames.MANUTENCAO_SALAS_POR_ANDAR);
+        }
+        else if (entity instanceof TipoMovel) {
+            clearCaches(CacheNames.INVENTARIO_TIPOS_ATIVOS, CacheNames.INVENTARIO_CARACTERISTICAS_POR_TIPO);
+        }
+        else if (entity instanceof DescricaoCaracteristica) {
+            clearCaches(CacheNames.INVENTARIO_CARACTERISTICAS_POR_TIPO);
         }
     }
 
-    @EventListener
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void handleEntityChange(EntityChangeEvent event) {
         // Guarda o usuário da requisição (ou "sistema" quando não há sessão)
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
@@ -77,10 +153,12 @@ public class GlobalCacheListener {
         sseService.notifyServidoresChanged(loggedUser);
     }
 
-    private void clearCache(String cacheName) {
-        var cache = cacheManager.getCache(cacheName);
-        if (cache != null) {
-            cache.clear();
+    private void clearCaches(String... cacheNames) {
+        for (String cacheName : cacheNames) {
+            var cache = cacheManager.getCache(cacheName);
+            if (cache != null) {
+                cache.clear();
+            }
         }
     }
 }

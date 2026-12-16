@@ -28,9 +28,6 @@ public interface ProcuradorRepository extends BaseNameRepository<Procurador, Int
     // Otimiza busca no banco de dados para grandes quantidades de registros
     @QueryHints({
             @QueryHint(name = "org.hibernate.readOnly", value = "true"),
-            @QueryHint(name = "org.hibernate.cacheable", value = "true"),
-            @QueryHint(name = "org.jakarta.persistence.cache.retrieveMode", value = "USE"),
-            @QueryHint(name = "org.jakarta.persistence.cache.storeMode", value = "USE"),
     })
     List<ProcuradorSelectDTO> findAllToCombo();
 
@@ -50,10 +47,7 @@ public interface ProcuradorRepository extends BaseNameRepository<Procurador, Int
         ORDER BY p.nome ASC
     """)
     @QueryHints({
-            @QueryHint(name = "org.hibernate.readOnly", value = "true"),
-            @QueryHint(name = "org.hibernate.cacheable", value = "true"),
-            @QueryHint(name = "org.jakarta.persistence.cache.retrieveMode", value = "USE"),
-            @QueryHint(name = "org.jakarta.persistence.cache.storeMode", value = "USE"),
+            @QueryHint(name = "org.hibernate.readOnly", value = "true")
     })
     List<ProcuradorResponseDTO> findCertificadosExpirandoEntre(
             @Param("inicioDia") LocalDateTime inicioDia,

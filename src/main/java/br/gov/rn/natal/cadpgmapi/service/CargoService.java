@@ -1,5 +1,6 @@
 package br.gov.rn.natal.cadpgmapi.service;
 
+import br.gov.rn.natal.cadpgmapi.config.CacheNames;
 import br.gov.rn.natal.cadpgmapi.dto.request.CargoRequestDTO;
 import br.gov.rn.natal.cadpgmapi.dto.response.CargoResponseDTO;
 import br.gov.rn.natal.cadpgmapi.entity.Cargo;
@@ -32,9 +33,9 @@ public class CargoService extends BaseNameGenericService<Cargo, CargoRequestDTO,
 
     // CACHE DA LISTA DE DROPDOWNS (Sobrescrevendo o método avô)
     @Override
-    @Cacheable(value = "cargosCache")
+    @Cacheable(value = CacheNames.CARGOS)
     public List<CargoResponseDTO> findAllSelect() {
-        return super.findAllSelect();
+        return List.copyOf(super.findAllSelect());
     }
 
     // ================================================================

@@ -59,10 +59,7 @@ public interface ServidorRepository extends JpaRepository<Servidor, Integer>,
     """)
     // Otimiza busca no banco de dados para grandes quantidades de registros
     @QueryHints({
-            @QueryHint(name = "org.hibernate.readOnly", value = "true"),
-            @QueryHint(name = "org.hibernate.cacheable", value = "true"),
-            @QueryHint(name = "org.jakarta.persistence.cache.retrieveMode", value = "USE"),
-            @QueryHint(name = "org.jakarta.persistence.cache.storeMode", value = "USE"),
+            @QueryHint(name = "org.hibernate.readOnly", value = "true")
     })
     List<AniversarianteResponseDTO>findAniversariantesDoMes(@Param("mes") Integer mes,
                                                             @Param("descricao") String descricao);
@@ -88,10 +85,7 @@ public interface ServidorRepository extends JpaRepository<Servidor, Integer>,
         ORDER BY st.nome ASC, s.nome ASC
     """)
     @QueryHints({
-            @QueryHint(name = "org.hibernate.readOnly", value = "true"),
-            @QueryHint(name = "org.hibernate.cacheable", value = "true"),
-            @QueryHint(name = "org.jakarta.persistence.cache.retrieveMode", value = "USE"),
-            @QueryHint(name = "org.jakarta.persistence.cache.storeMode", value = "USE"),
+            @QueryHint(name = "org.hibernate.readOnly", value = "true")
     })
     List<FolhaPontoProjectionDTO> findAllDadosFolhaPonto(
             @Param("descricao") String descricao,
@@ -114,10 +108,7 @@ public interface ServidorRepository extends JpaRepository<Servidor, Integer>,
     """)
 
     @QueryHints({
-            @QueryHint(name = "org.hibernate.readOnly", value = "true"),
-            @QueryHint(name = "org.hibernate.cacheable", value = "true"),
-            @QueryHint(name = "org.jakarta.persistence.cache.retrieveMode", value = "USE"),
-            @QueryHint(name = "org.jakarta.persistence.cache.storeMode", value = "USE"),
+            @QueryHint(name = "org.hibernate.readOnly", value = "true")
     })
     List<ProcuradorServidorFlatDTO> findVinculosProcuradores(
             @Param("procuradores") Collection<String> procuradores,
@@ -138,10 +129,7 @@ public interface ServidorRepository extends JpaRepository<Servidor, Integer>,
     """)
 
     @QueryHints({
-            @QueryHint(name = "org.hibernate.readOnly", value = "true"),
-            @QueryHint(name = "org.hibernate.cacheable", value = "true"),
-            @QueryHint(name = "org.jakarta.persistence.cache.retrieveMode", value = "USE"),
-            @QueryHint(name = "org.jakarta.persistence.cache.storeMode", value = "USE"),
+            @QueryHint(name = "org.hibernate.readOnly", value = "true")
     })
     List<SistemaServidorFlatDTO> findVinculosSistema(
             @Param("sistemas") Collection<String> sistemas,
@@ -216,10 +204,7 @@ public interface ServidorRepository extends JpaRepository<Servidor, Integer>,
             nativeQuery = true)
 
     @QueryHints({
-            @QueryHint(name = "org.hibernate.readOnly", value = "true"),
-            @QueryHint(name = "org.hibernate.cacheable", value = "true"),
-            @QueryHint(name = "org.jakarta.persistence.cache.retrieveMode", value = "USE"),
-            @QueryHint(name = "org.jakarta.persistence.cache.storeMode", value = "USE"),
+            @QueryHint(name = "org.hibernate.readOnly", value = "true")
     })
     Page<Servidor> findAllExcluded(Pageable pageable);
 
@@ -234,10 +219,7 @@ public interface ServidorRepository extends JpaRepository<Servidor, Integer>,
             nativeQuery = true)
 
     @QueryHints({
-            @QueryHint(name = "org.hibernate.readOnly", value = "true"),
-            @QueryHint(name = "org.hibernate.cacheable", value = "true"),
-            @QueryHint(name = "org.jakarta.persistence.cache.retrieveMode", value = "USE"),
-            @QueryHint(name = "org.jakarta.persistence.cache.storeMode", value = "USE"),
+            @QueryHint(name = "org.hibernate.readOnly", value = "true")
     })
     Page<Servidor> searchExcluded(@Param("term") String term, Pageable pageable);
 

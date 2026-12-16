@@ -1,5 +1,6 @@
 package br.gov.rn.natal.cadpgmapi.service;
 
+import br.gov.rn.natal.cadpgmapi.config.CacheNames;
 import br.gov.rn.natal.cadpgmapi.dto.request.SistemaRequestDTO;
 import br.gov.rn.natal.cadpgmapi.dto.response.SistemaResponseDTO;
 import br.gov.rn.natal.cadpgmapi.entity.Sistema;
@@ -34,9 +35,9 @@ public class SistemaService extends BaseNameGenericService<
 
     // CACHE DA LISTA DE DROPDOWNS (Sobrescrevendo o método avô)
     @Override
-    @Cacheable(value = "sistemasCache")
+    @Cacheable(value = CacheNames.SISTEMAS)
     public List<SistemaResponseDTO> findAllSelect() {
-        return super.findAllSelect();
+        return List.copyOf(super.findAllSelect());
     }
 
     // ================================================================

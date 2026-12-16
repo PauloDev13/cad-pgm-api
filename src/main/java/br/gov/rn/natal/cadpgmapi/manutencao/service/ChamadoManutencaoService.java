@@ -3,6 +3,7 @@ package br.gov.rn.natal.cadpgmapi.manutencao.service;
 import br.gov.rn.natal.cadpgmapi.audit.annotations.Auditable;
 import br.gov.rn.natal.cadpgmapi.audit.AuditContextHolder;
 import br.gov.rn.natal.cadpgmapi.audit.enums.AuditAction;
+import br.gov.rn.natal.cadpgmapi.config.CacheNames;
 import br.gov.rn.natal.cadpgmapi.entity.Usuario;
 import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
 import br.gov.rn.natal.cadpgmapi.exception.ForbiddenException;
@@ -16,6 +17,7 @@ import br.gov.rn.natal.cadpgmapi.manutencao.repository.specification.ChamadoManu
 import br.gov.rn.natal.cadpgmapi.repository.UsuarioRepository;
 import br.gov.rn.natal.cadpgmapi.security.SecurityRoles;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -432,6 +434,7 @@ public class ChamadoManutencaoService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(CacheNames.MANUTENCAO_RESPONSAVEIS)
     public List<ResponsavelComboResponseDTO> listarResponsaveisDisponiveis() {
         return usuarioRepository.findUsuariosAptosAtribuicaoManutencao();
     }

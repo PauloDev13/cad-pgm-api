@@ -1,5 +1,6 @@
 package br.gov.rn.natal.cadpgmapi.service;
 
+import br.gov.rn.natal.cadpgmapi.config.CacheNames;
 import br.gov.rn.natal.cadpgmapi.dto.request.StatusRequestDTO;
 import br.gov.rn.natal.cadpgmapi.dto.response.StatusResponseDTO;
 import br.gov.rn.natal.cadpgmapi.entity.Status;
@@ -35,9 +36,9 @@ public class StatusService extends BaseGenericService<Status, StatusRequestDTO, 
 
     // CACHE DA LISTA DE DROPDOWNS (Sobrescrevendo o método avô)
     @Override
-    @Cacheable(value = "statusCache")
+    @Cacheable(value = CacheNames.STATUS)
     public List<StatusResponseDTO> findAllSelect() {
-        return super.findAllSelect();
+        return List.copyOf(super.findAllSelect());
     }
 
     // ================================================================

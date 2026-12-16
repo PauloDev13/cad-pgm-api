@@ -4,6 +4,7 @@ import br.gov.rn.natal.cadpgmapi.audit.AuditContextHolder;
 import br.gov.rn.natal.cadpgmapi.audit.annotations.Auditable;
 import br.gov.rn.natal.cadpgmapi.audit.enums.AuditAction;
 import br.gov.rn.natal.cadpgmapi.audit.utils.AuditDiffUtil;
+import br.gov.rn.natal.cadpgmapi.config.CacheNames;
 import br.gov.rn.natal.cadpgmapi.dto.request.ServidorRequestDTO;
 import br.gov.rn.natal.cadpgmapi.dto.response.*;
 import br.gov.rn.natal.cadpgmapi.entity.Servidor;
@@ -118,7 +119,12 @@ public class ServidorService extends BaseGenericService<
     // TODAS as combinações de filtro/paginação retornavam o MESMO resultado da primeira chamada.
     // Agora cada combinação de parâmetros tem sua própria entrada no cache.
     @Transactional(readOnly = true)
-    @Cacheable(value = "servidoresCache", key = "{#cpf, #matricula, #nome, #statusId, #cargoId, #setorId, #pageable}")
+    @Cacheable(value = CacheNames.SERVIDORES,
+            key = "{#cpf != null ? #cpf.trim() : '', " +
+                    "#matricula != null ? #matricula.trim() : '', " +
+                    "#nome != null ? #nome.trim() : '', " +
+                    "#statusId, #cargoId, #setorId, #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}"
+    )
     public Page<ServidorResponseDTO> findByFilters(
             String cpf,
             String matricula,
@@ -184,12 +190,17 @@ public class ServidorService extends BaseGenericService<
 
     // Busca os Servidores ATIVOS e aniversariantes do mês atual do sistema
     @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.ANIVERSARIANTES, key = "#month") //Caches para consultas analíticas/relatórios de alta leitura e baixa mutação
     public List<AniversarianteResponseDTO> obterAniversariantesPorMes(Integer month) {
         return servidorRepository.findAniversariantesDoMes(month, Status.STATUS_ATIVO);
     }
 
     // Busca servidores Ativos para emissão da folha de ponto
     @Transactional(readOnly = true)
+    @Cacheable(
+            value = CacheNames.FOLHA_PONTO,
+            key = "#setorIds != null && !#setorIds.isEmpty() ? #setorIds.stream().sorted().toList() : 'todos'"
+    )
     public List<FolhaPontoSetorResponseDTO> obterFolhaDePonto(List<Integer> setorIds) {
         // 1. Normaliza: se a lista vier nula ou vazia, converte para null (o banco busca todos)
         Collection<Integer> idsFiltrados = (setorIds != null && !setorIds.isEmpty()) ? setorIds : null;
@@ -273,6 +284,11 @@ public class ServidorService extends BaseGenericService<
      * @return Lista agrupada de procuradores e seus servidores (A-Z)
      */
     @Transactional(readOnly = true)
+    @Cacheable(
+            value = CacheNames.VINCULOS_PROCURADOR,
+            keyGenerator = "normalizedCollectionKeyGenerator"
+
+    )
     public List<ProcuradorVinculoResponseDTO> listarVinculosAgrupadosPorProcurador(List<String> procuradores) {
         // 1. Sanitização dos parâmetros de entrada
         List<String> nomesNormalizados = (procuradores == null)
@@ -315,6 +331,10 @@ public class ServidorService extends BaseGenericService<
      */
 
     @Transactional(readOnly = true)
+    @Cacheable(
+            value = CacheNames.VINCULOS_SISTEMA,
+            keyGenerator = "normalizedCollectionKeyGenerator"
+    )
     public List<SistemaVinculoResponseDTO> listarVinculosAgrupadosPorSistema(List<String> sistemas) {
         // 1. Sanitização dos parâmetros de entrada
         List<String> nomesNormalizados = (sistemas == null)
@@ -364,10 +384,10 @@ public class ServidorService extends BaseGenericService<
     @Transactional
     // Ativa a auditoria na entidade Servidor
     @Auditable(action = AuditAction.UPDATE, entity = "Servidor")
-    @CacheEvict(value = "servidoresCache", allEntries = true)
     public ServidorResponseDTO reactivate(Integer id, ServidorRequestDTO dto) {
         // A. Primeiro usamos o "Raio-X" para garantir que o registro (excluído) existe
         Optional<ServidorShadowProjection> shadow = servidorRepository.checkCpfStatus(dto.cpf().trim());
+
         if (shadow.isEmpty() || !shadow.get().getExcluded()) {
             throw new ResourceNotFoundException("Servidor não encontrado na base de dados de excluídos");
         }
@@ -457,6 +477,8 @@ public class ServidorService extends BaseGenericService<
         // 5. Salva o caminho da foto no banco de dados, na tabela do Servidor
         servidor.setPhotoPath(photoObjectName);
         servidorRepository.save(servidor);
+
+        this.eventPublisher.publishEvent(new EntityChangeEvent(servidor));
     }
 
     /* =====================================================

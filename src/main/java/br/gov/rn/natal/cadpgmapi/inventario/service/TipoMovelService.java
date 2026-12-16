@@ -3,6 +3,7 @@ package br.gov.rn.natal.cadpgmapi.inventario.service;
 import br.gov.rn.natal.cadpgmapi.audit.AuditContextHolder;
 import br.gov.rn.natal.cadpgmapi.audit.annotations.Auditable;
 import br.gov.rn.natal.cadpgmapi.audit.enums.AuditAction;
+import br.gov.rn.natal.cadpgmapi.config.CacheNames;
 import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
 import br.gov.rn.natal.cadpgmapi.exception.ResourceNotFoundException;
 import br.gov.rn.natal.cadpgmapi.inventario.audit.InventarioAuditHelper;
@@ -11,6 +12,7 @@ import br.gov.rn.natal.cadpgmapi.inventario.dto.request.TipoMovelRequestDTO;
 import br.gov.rn.natal.cadpgmapi.inventario.dto.response.TipoMovelResponseDTO;
 import br.gov.rn.natal.cadpgmapi.inventario.repository.TipoMovelRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -33,6 +35,7 @@ public class TipoMovelService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(CacheNames.INVENTARIO_TIPOS_ATIVOS)
     public List<TipoMovelResponseDTO> listarAtivos() {
         return tipoMovelRepository.findByAtivoTrueOrderByNomeAsc()
                 .stream()

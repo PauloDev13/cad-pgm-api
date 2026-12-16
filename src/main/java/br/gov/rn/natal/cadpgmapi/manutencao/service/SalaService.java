@@ -13,8 +13,10 @@ import br.gov.rn.natal.cadpgmapi.manutencao.dto.request.SalaRequestDTO;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.SalaResponseDTO;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.ChamadoManutencaoRepository;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.SalaRepository;
+import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -31,6 +33,7 @@ public class SalaService {
     private final SalaRepository salaRepository;
     private final ChamadoManutencaoRepository chamadoManutencaoRepository;
     private final InventarioRepository inventarioRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional(readOnly = true)
     public Page<SalaResponseDTO> listarPaginado(
@@ -90,6 +93,8 @@ public class SalaService {
         AuditContextHolder.setFriendlyId(salva.getNumeroIdentificacao());
         AuditContextHolder.setLogDetalhes(SalaAuditHelper.formatarInclusao(salva));
 
+        eventPublisher.publishEvent(new EntityChangeEvent(salva));
+
         return toResponseDTO(salva);
     }
 
@@ -132,6 +137,8 @@ public class SalaService {
         AuditContextHolder.setFriendlyId(salva.getNumeroIdentificacao());
         AuditContextHolder.setLogDetalhes(SalaAuditHelper.formatarAtualizacao(antes, depois));
 
+        eventPublisher.publishEvent(new EntityChangeEvent(salva));
+
         return toResponseDTO(salva);
     }
 
@@ -156,6 +163,8 @@ public class SalaService {
         AuditContextHolder.setLogDetalhes(
                 SalaAuditHelper.formatarAlteracaoStatus(salva, statusAnterior, ativo)
         );
+
+        eventPublisher.publishEvent(new EntityChangeEvent(salva));
     }
 
     @Transactional
@@ -176,6 +185,7 @@ public class SalaService {
                     existente.getNumeroIdentificacao(),
                     String.join(" e ", origens)
             ));
+
         }
 
         AuditContextHolder.setFriendlyId(existente.getNumeroIdentificacao());
@@ -183,6 +193,8 @@ public class SalaService {
 
         salaRepository.delete(existente);
         salaRepository.flush();
+
+        eventPublisher.publishEvent(new EntityChangeEvent(existente));
     }
 
     @Transactional(readOnly = true)

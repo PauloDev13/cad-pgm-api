@@ -3,6 +3,7 @@ package br.gov.rn.natal.cadpgmapi.inventario.service;
 import br.gov.rn.natal.cadpgmapi.audit.AuditContextHolder;
 import br.gov.rn.natal.cadpgmapi.audit.annotations.Auditable;
 import br.gov.rn.natal.cadpgmapi.audit.enums.AuditAction;
+import br.gov.rn.natal.cadpgmapi.config.CacheNames;
 import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
 import br.gov.rn.natal.cadpgmapi.exception.ResourceNotFoundException;
 import br.gov.rn.natal.cadpgmapi.inventario.audit.InventarioAuditHelper;
@@ -11,7 +12,10 @@ import br.gov.rn.natal.cadpgmapi.inventario.domain.entity.TipoMovel;
 import br.gov.rn.natal.cadpgmapi.inventario.dto.request.DescricaoCaracteristicaRequestDTO;
 import br.gov.rn.natal.cadpgmapi.inventario.dto.response.DescricaoCaracteristicaResponseDTO;
 import br.gov.rn.natal.cadpgmapi.inventario.repository.DescricaoCaracteristicaRepository;
+import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -25,8 +29,10 @@ public class DescricaoCaracteristicaService {
 
     private final DescricaoCaracteristicaRepository repository;
     private final TipoMovelService tipoMovelService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.INVENTARIO_CARACTERISTICAS_POR_TIPO, key = "#tipoMovelId")
     public List<DescricaoCaracteristicaResponseDTO> listarAtivasPorTipo(Integer tipoMovelId) {
         // Valida se o TipoMovel existe
         tipoMovelService.obterEntidadePorId(tipoMovelId);
@@ -73,6 +79,8 @@ public class DescricaoCaracteristicaService {
         AuditContextHolder.setFriendlyId(String.valueOf(salva.getId()));
         AuditContextHolder.setLogDetalhes(InventarioAuditHelper.formatarInclusaoCaracteristica(salva));
 
+        eventPublisher.publishEvent(new EntityChangeEvent(salva));
+
         return toResponseDTO(salva);
     }
 
@@ -105,6 +113,8 @@ public class DescricaoCaracteristicaService {
         AuditContextHolder.setFriendlyId(String.valueOf(salva.getId()));
         AuditContextHolder.setLogDetalhes(InventarioAuditHelper.formatarAtualizacaoCaracteristica(antes, depois));
 
+        eventPublisher.publishEvent(new EntityChangeEvent(salva));
+
         return toResponseDTO(salva);
     }
 
@@ -112,6 +122,7 @@ public class DescricaoCaracteristicaService {
     @Auditable(action = AuditAction.UPDATE, entity = "Característica de Móvel")
     public void alterarStatus(Integer id, boolean ativo) {
         DescricaoCaracteristica existente = obterEntidadePorId(id);
+
         InventarioAuditHelper.CaracteristicaSnapshot antes = InventarioAuditHelper
                 .CaracteristicaSnapshot.from(existente);
 
@@ -122,6 +133,8 @@ public class DescricaoCaracteristicaService {
         InventarioAuditHelper.CaracteristicaSnapshot depois = InventarioAuditHelper.CaracteristicaSnapshot.from(salva);
         AuditContextHolder.setFriendlyId(String.valueOf(salva.getId()));
         AuditContextHolder.setLogDetalhes(InventarioAuditHelper.formatarAtualizacaoCaracteristica(antes, depois));
+
+        eventPublisher.publishEvent(new EntityChangeEvent(salva));
     }
 
     @Transactional(readOnly = true)

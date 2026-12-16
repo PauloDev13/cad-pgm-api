@@ -2,6 +2,7 @@ package br.gov.rn.natal.cadpgmapi.service;
 
 import br.gov.rn.natal.cadpgmapi.audit.annotations.Auditable;
 import br.gov.rn.natal.cadpgmapi.audit.enums.AuditAction;
+import br.gov.rn.natal.cadpgmapi.config.CacheNames;
 import br.gov.rn.natal.cadpgmapi.dto.request.FeriadoRequestDTO;
 import br.gov.rn.natal.cadpgmapi.dto.response.FeriadoResponseDTO;
 import br.gov.rn.natal.cadpgmapi.entity.Feriado;
@@ -11,7 +12,6 @@ import br.gov.rn.natal.cadpgmapi.mapper.FeriadoMapper;
 import br.gov.rn.natal.cadpgmapi.repository.FeriadoRepository;
 import br.gov.rn.natal.cadpgmapi.service.generic.BaseNameGenericService;
 import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -37,7 +37,7 @@ public class FeriadoService extends BaseNameGenericService<Feriado, FeriadoReque
     // ================================================================
 
     @Transactional(readOnly = true)
-    @Cacheable(value = "feriadosCache", key = "#mes != null ? #mes : 'todos'")
+    @Cacheable(value = CacheNames.FERIADOS, key = "#mes != null ? #mes : 'todos'")
     public List<FeriadoResponseDTO> findAtivos(Integer mes) {
         List<Feriado> feriados;
 
@@ -56,7 +56,6 @@ public class FeriadoService extends BaseNameGenericService<Feriado, FeriadoReque
 
     @Transactional
     @Auditable(action = AuditAction.UPDATE)
-    @CacheEvict(value = "feriadosCache", allEntries = true)
     public FeriadoResponseDTO toggleStatus(Integer id, Boolean novoStatus) {
         Feriado feriado = feriadoRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Feriado não encontrado para alteração de status"));
