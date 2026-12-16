@@ -35,4 +35,6 @@ public enum EstadoChamado {
     public boolean isFinalizado() {
         return this == CONCLUIDO || this == CANCELADO;
     }
+
+    public boolean isAberto() {return this == ABERTO; }
 }

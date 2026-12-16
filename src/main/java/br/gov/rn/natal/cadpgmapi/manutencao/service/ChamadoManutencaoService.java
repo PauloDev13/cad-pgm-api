@@ -12,14 +12,15 @@ import br.gov.rn.natal.cadpgmapi.manutencao.domain.enums.*;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.request.*;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.*;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.*;
+import br.gov.rn.natal.cadpgmapi.manutencao.repository.specification.ChamadoManutencaoSpecification;
 import br.gov.rn.natal.cadpgmapi.repository.UsuarioRepository;
 import br.gov.rn.natal.cadpgmapi.security.SecurityRoles;
-import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,12 +28,12 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
 public class ChamadoManutencaoService {
+    private static final Set<String> PERFIS_VISAO_IRRESTRITA_FILHA = Set.of("admin", "admin-daglc");
 
     private final ChamadoManutencaoRepository chamadoRepository;
     private final HistoricoChamadoRepository historicoRepository;
@@ -42,6 +43,8 @@ public class ChamadoManutencaoService {
     private final TipoServicoRepository tipoServicoRepository;
     private final UsuarioRepository usuarioRepository;
     private final RequisicaoEcidadeService requisicaoEcidadeService;
+
+
 
     @Transactional
     @Auditable(action = AuditAction.INSERT, entity = "Chamado de Manutenção")
@@ -208,17 +211,24 @@ public class ChamadoManutencaoService {
             Integer responsavelId,
             Pageable pageable
     ) {
+        Usuario usuarioLogado = getUsuarioAutenticado();
 
-        Specification<ChamadoManutencao> spec = (root, query, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            if (estado != null) predicates.add(cb.equal(root.get("estado"), estado));
-            if (categoriaId != null) predicates.add(cb.equal(root.get("categoria").get("id"), categoriaId));
-            if (tipoServicoId != null) predicates.add(cb.equal(root.get("tipoServico").get("id"), tipoServicoId));
-            if (andar != null) predicates.add(cb.equal(root.get("andar"), andar));
-            if (salaId != null) predicates.add(cb.equal(root.get("sala").get("id"), salaId));
-            if (responsavelId != null) predicates.add(cb.equal(root.get("responsavel").get("id"), responsavelId));
-            return cb.and(predicates.toArray(new Predicate[0]));
-        };
+        /**
+         * Identifica se o usuário autenticado possui o perfil 'admin' ou 'admin-daglc" para exibir todos
+         * os registros independente do estado, mantendo a restrição para os demais perfis.
+         */
+        boolean visualizarTodos = possuiVisaoIrrrestritaFitla(usuarioLogado);
+
+        Specification<ChamadoManutencao> spec = ChamadoManutencaoSpecification.filaGeral(
+                usuarioLogado.getId(),
+                visualizarTodos,
+                estado,
+                categoriaId,
+                tipoServicoId,
+                andar,
+                salaId,
+                responsavelId
+        );
 
         return chamadoRepository.findAll(spec, pageable).map(this::toResumoDTO);
     }
@@ -357,7 +367,7 @@ public class ChamadoManutencaoService {
 
         // Validação: Somente servidores com perfil 'almoxarifado' podem receber atribuição
         boolean isAlmoxarifado = novoResponsavel.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equalsIgnoreCase(SecurityRoles.ALMOXARIFADO));
+                .anyMatch(a -> Objects.requireNonNull(a.getAuthority()).equalsIgnoreCase(SecurityRoles.ALMOXARIFADO));
 
         if (!isAlmoxarifado) {
             throw new BusinessException("O usuário selecionado não possui a role 'almoxarifado' para receber atribuição.");
@@ -465,12 +475,12 @@ public class ChamadoManutencaoService {
                 .responsavelAnterior(chamado.getResponsavel())
                 .responsavelNovo(chamado.getResponsavel())
                 .ator(ator)
-                .observacao(dto != null ? dto.observacao() : null)
+                .observacao(dto.observacao())
                 .build();
         historicoRepository.save(hist);
 
         // REGISTRO NO FLUXO DE AUDITORIA GERAL (PGM)
-        String obsInicio = (dto != null && dto.observacao() != null && !dto.observacao().isBlank())
+        String obsInicio = dto.observacao() != null && !dto.observacao().isBlank()
                 ? dto.observacao().trim()
                 : "Sem observação";
         AuditContextHolder.setFriendlyId(chamado.getProtocolo());
@@ -531,7 +541,7 @@ public class ChamadoManutencaoService {
 
         AuditContextHolder.setFriendlyId(chamado.getProtocolo());
         AuditContextHolder.setLogDetalhes(String.format(
-                "CONCLUSÃO: Serviços concluídos no chamado %s pelo operador '%s'. Laudo/Observação: %s.",
+                "CONCLUSÃO: Serviços concluídos no chamado %s pelo operador '%s'. Laudo/Observação: %s. eCidade: %s.",
                 chamado.getProtocolo(),
                 ator.getName(),
                 laudoConclusao,
@@ -557,7 +567,7 @@ public class ChamadoManutencaoService {
         boolean isSolicitante = chamado.getSolicitante().getId().equals(autenticado.getId());
 
         boolean isTramitador = autenticado.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equalsIgnoreCase(SecurityRoles.TRAMITADOR));
+                .anyMatch(a -> Objects.requireNonNull(a.getAuthority()).equalsIgnoreCase(SecurityRoles.TRAMITADOR));
 
         // Regra de Negócio de Cancelamento:
         // - Se ABERTO: Solicitante ou Tramitador podem cancelar.
@@ -609,16 +619,34 @@ public class ChamadoManutencaoService {
     // --- MÉTODOS AUXILIARES ---
     private Usuario getUsuarioAutenticado() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated() || auth.getPrincipal().equals("anonymousUser")) {
+
+        if (auth == null || !auth.isAuthenticated() || !(auth.getPrincipal() instanceof Usuario usuario)) {
             throw new ForbiddenException("Usuário não autenticado no contexto de segurança.");
         }
-        return (Usuario) auth.getPrincipal();
+
+        return usuario;
+    }
+
+    /**
+     * Verifica se o usuário possui autoridade 'admin' ou 'admin-daglc'
+     * @param usuario
+     * @return
+     */
+    private boolean possuiVisaoIrrrestritaFitla(Usuario usuario) {
+        if(usuario == null || usuario.getAuthorities() == null) return false;
+
+        return usuario.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .filter(Objects::nonNull)
+                .map(authority -> authority.toLowerCase(Locale.ROOT))
+                .anyMatch(PERFIS_VISAO_IRRESTRITA_FILHA::contains);
     }
 
     private void validarPermissao(String authority) {
         Usuario user = getUsuarioAutenticado();
         boolean hasAuth = user.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equalsIgnoreCase(authority) || a.getAuthority().equalsIgnoreCase("admin"));
+                .anyMatch(a -> Objects.requireNonNull(a.getAuthority()).equalsIgnoreCase(authority) || a.getAuthority().equalsIgnoreCase("admin"));
+
         if (!hasAuth) {
             throw new ForbiddenException("Acesso negado: Requer autoridade " + authority);
         }

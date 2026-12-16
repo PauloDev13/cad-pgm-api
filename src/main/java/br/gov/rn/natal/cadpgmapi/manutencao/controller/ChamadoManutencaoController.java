@@ -31,8 +31,7 @@ public class ChamadoManutencaoController {
 
     private final ChamadoManutencaoService chamadoService;
 
-    // 1. Abertura: Exige estritamente a role 'manutencao'
-
+    // 1. Abertura chamado: Exige estritamente a role 'manutencao'
     @PostMapping
     @PreAuthorize("hasAuthority('manutencao')")
     @Operation(summary = "Abre um novo chamado de manutenção", description = "Solicitante obtido do token JWT. Resposta 201 Created.")
@@ -53,7 +52,9 @@ public class ChamadoManutencaoController {
     @GetMapping
     @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc') or hasAllAuthorities('almoxarifado', 'tramitador')")
     @Operation(summary = "Consulta a fila geral de chamados",
-            description = "Acesso restrito à equipe autorizada do almoxarifado e administradores.")
+            description = "Para perfis 'admin' e 'admin-daglc', exibe todos os chamados independentemente do estado. " +
+                    "Para os demais perfis, Lista os chamados sob responsabilidade do usuário autenticado e os " +
+                    "chamados no estado 'Aberto' ainda sem responsável atribuído. Suporta filtros opcionais e paginação.")
     public ResponseEntity<Page<ChamadoResumoResponseDTO>> listarFilaGeral(
             @RequestParam(required = false) EstadoChamado estado,
             @RequestParam(required = false) Integer categoriaId,
