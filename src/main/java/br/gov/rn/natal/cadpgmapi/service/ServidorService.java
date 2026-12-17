@@ -95,15 +95,19 @@ public class ServidorService extends BaseGenericService<
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.SERVIDORES_SELECT)
     public List<ServidorResponseDTO> findAllSelect() {
         // Bloqueia os registros com excluded = false. Eles não vão na lista
-        Specification<Servidor> spec = (root, query, cb) ->
-                cb.isFalse(root.get("excluded"));
+        Specification<Servidor> spec = (root, query, cb) -> cb.isFalse(root.get("excluded"));
         return mapper.toDtoList(servidorRepository.findAll(spec));
     }
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(
+            value = CacheNames.SERVIDORES,
+            key = "{'all', #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}"
+    )
     public Page<ServidorResponseDTO> findAll(Pageable pageable) {
         // Envia uma instrução direta pro banco: "WHERE excluded = false"
         Specification<Servidor> spec = (root, query, cb) ->
@@ -121,8 +125,8 @@ public class ServidorService extends BaseGenericService<
     @Transactional(readOnly = true)
     @Cacheable(value = CacheNames.SERVIDORES,
             key = "{#cpf != null ? #cpf.trim() : '', " +
-                    "#matricula != null ? #matricula.trim() : '', " +
-                    "#nome != null ? #nome.trim() : '', " +
+                    "#matricula != null ? #matricula.trim().toLowerCase() : '', " +
+                    "#nome != null ? #nome.trim().toLowerCase() : '', " +
                     "#statusId, #cargoId, #setorId, #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}"
     )
     public Page<ServidorResponseDTO> findByFilters(
@@ -246,12 +250,17 @@ public class ServidorService extends BaseGenericService<
 
     // Busca todos os registros dos Servidores DESLIGADOS
     @Transactional(readOnly = true)
+    @Cacheable(
+            value = CacheNames.SERVIDORES_EXCLUDED,
+            key = "{'all', #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}"
+    )
     public Page<ServidorResponseDTO> listExcluded(Pageable pageable) {
         return servidorRepository.findAllExcluded(pageable).map(mapper::toDto);
     }
 
     // Retorna a String do caminho (ex: "fotos/perfil-9.png") ou nulo se não achar
     @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.SERVIDOR_PHOTO_PATH, key = "#id")
     public String getPhotoPathById(Integer id) {
         return servidorRepository.findPhotoPathByIdIgnoreStatus(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Não há Foto cadastrada para o ID " + id));
@@ -259,6 +268,7 @@ public class ServidorService extends BaseGenericService<
 
     // Busca um Servidor DESLIGADO por ID
     @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.SERVIDOR_EXCLUDED_BY_ID, key = "#id")
     public ServidorResponseDTO getExcludedById(Integer id) {
         Servidor servidor = servidorRepository.getExcludedById(id).orElseThrow(
                 () -> new ResourceNotFoundException("Servidor não encontrado para o ID informado."));
@@ -267,9 +277,11 @@ public class ServidorService extends BaseGenericService<
 
     // Busca paginada com filtros dinâmicos para registros DESLIGADOS
     @Transactional(readOnly = true)
-    public Page<ServidorResponseDTO> searchExcluded(
-            String term, Pageable pageable
-    ) {
+    @Cacheable(
+            value = CacheNames.SERVIDORES_EXCLUDED,
+            key = "{#term != null ? #term.trim().toLowerCase() : '', #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}"
+    )
+    public Page<ServidorResponseDTO> searchExcluded(String term, Pageable pageable) {
         if (term == null || term.trim().isEmpty()) {
             return listExcluded(pageable);
         }

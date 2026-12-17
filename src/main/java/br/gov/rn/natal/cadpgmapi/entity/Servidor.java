@@ -3,6 +3,7 @@ package br.gov.rn.natal.cadpgmapi.entity;
 import br.gov.rn.natal.cadpgmapi.enums.TipoAtividade;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.SQLDelete;
 
 import java.time.LocalDate;
@@ -93,6 +94,7 @@ public class Servidor {
     private TipoAtividade tipoAtividade;
 
     // Relacionamentos NN mapeando as tabelas associativas do diagrama
+    @BatchSize(size = 50)
     @ManyToMany
     @JoinTable(name = "servidor_sistema",
             joinColumns = @JoinColumn(name = "servidor_id"),
@@ -100,6 +102,7 @@ public class Servidor {
     @Builder.Default
     private Set<Sistema> sistemas = new HashSet<>();
 
+    @BatchSize(size = 50)
     @ManyToMany
     @JoinTable(
             name = "servidor_alias",
@@ -109,6 +112,7 @@ public class Servidor {
     @Builder.Default
     private Set<Alias> aliases = new HashSet<>();
 
+    @BatchSize(size = 50)
     @ManyToMany
     @JoinTable(
             name = "servidor_procurador",

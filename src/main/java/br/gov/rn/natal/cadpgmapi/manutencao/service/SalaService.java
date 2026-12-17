@@ -3,6 +3,7 @@ package br.gov.rn.natal.cadpgmapi.manutencao.service;
 import br.gov.rn.natal.cadpgmapi.audit.AuditContextHolder;
 import br.gov.rn.natal.cadpgmapi.audit.annotations.Auditable;
 import br.gov.rn.natal.cadpgmapi.audit.enums.AuditAction;
+import br.gov.rn.natal.cadpgmapi.config.CacheNames;
 import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
 import br.gov.rn.natal.cadpgmapi.exception.ResourceNotFoundException;
 import br.gov.rn.natal.cadpgmapi.inventario.repository.InventarioRepository;
@@ -16,6 +17,7 @@ import br.gov.rn.natal.cadpgmapi.manutencao.repository.SalaRepository;
 import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -36,6 +38,9 @@ public class SalaService {
     private final ApplicationEventPublisher eventPublisher;
 
     @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.MANUTENCAO_SALAS_PAGINADAS,
+            key = "{#nome != null ? #nome.trim().toLowerCase() : '', " +
+                    "#andar, #ativo, #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}")
     public Page<SalaResponseDTO> listarPaginado(
             String nome,
             AndarCodigo andar,

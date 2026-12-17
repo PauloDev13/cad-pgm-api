@@ -12,13 +12,17 @@ import br.gov.rn.natal.cadpgmapi.exception.ResourceNotFoundException;
 import br.gov.rn.natal.cadpgmapi.exception.UnauthorizedException;
 import br.gov.rn.natal.cadpgmapi.repository.UsuarioRepository;
 import br.gov.rn.natal.cadpgmapi.security.TokenService;
+import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.authentication.*;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+
+import java.util.Objects;
 
 
 @Service
@@ -29,6 +33,7 @@ public class AuthService {
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuditService auditService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Auditable(action = AuditAction.LOGIN, entity = "Acesso ao Sistema")
     public String authenticate(LoginRequestDTO dto) {
@@ -79,7 +84,7 @@ public class AuthService {
     @Transactional
     public void finalizeRequiredPasswordChange(ForceChangePasswordRequestDTO dto) {
         // Extraímos o login (userName) diretamente do Token JWT que está logado no momento!
-        String userNameLogado = SecurityContextHolder.getContext().getAuthentication().getName();
+        String userNameLogado = Objects.requireNonNull(SecurityContextHolder.getContext().getAuthentication()).getName();
 
         // Buscamos o usuário no banco usando a identidade do Token
         Usuario user = usuarioRepository.findByUserName(userNameLogado)
@@ -89,6 +94,8 @@ public class AuthService {
         user.setPassword(passwordEncoder.encode(dto.newPassword()));
         user.setForcePasswordChange(false); // Libera o acesso normal
         usuarioRepository.save(user);
+
+        eventPublisher.publishEvent(new EntityChangeEvent(user));
     }
 
     // MÉTODOS PRIVADOS

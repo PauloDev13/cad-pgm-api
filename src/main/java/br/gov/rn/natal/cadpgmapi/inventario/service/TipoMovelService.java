@@ -27,6 +27,8 @@ public class TipoMovelService {
     private final TipoMovelRepository tipoMovelRepository;
 
     @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.INVENTARIO_AUXILIARES_PAGINADO,
+            key = "{#termo, #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}")
     public Page<TipoMovelResponseDTO> listarPaginado(String termo, Pageable pageable) {
         Page<TipoMovel> pagina = (termo != null && !termo.isBlank())
                 ? tipoMovelRepository.findByNomeContainingIgnoreCase(termo.trim(), pageable)

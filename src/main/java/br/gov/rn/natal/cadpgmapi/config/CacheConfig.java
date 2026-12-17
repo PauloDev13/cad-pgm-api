@@ -20,7 +20,11 @@ public class CacheConfig {
         cacheManager.setAllowNullValues(false);
         cacheManager.setCacheNames(List.of());
 
-        // 1. Tabelas auxiliares e catálogos estáticos (1 entrada ou poucas combinações, TTL longo com eviction por evento)
+
+        // 1. Autenticação JWT (TTL curto de segurança + eviction imediato em mudança de Usuario/Servidor)
+        register(cacheManager, CacheNames.AUTH_USER_PRINCIPAL, Duration.ofMinutes(10), 500);
+
+        // 2. Tabelas auxiliares e catálogos estáticos (1 entrada ou poucas combinações, TTL longo com eviction por evento)
         register(cacheManager, CacheNames.ALIASES, Duration.ofHours(12), 20);
         register(cacheManager, CacheNames.CARGOS, Duration.ofHours(12), 20);
         register(cacheManager, CacheNames.SETORES, Duration.ofHours(12), 20);
@@ -31,17 +35,24 @@ public class CacheConfig {
         register(cacheManager, CacheNames.PROCURADORES_FULL, Duration.ofHours(12), 20);
         register(cacheManager, CacheNames.FERIADOS, Duration.ofHours(12), 30);
 
-        // 2. Catálogos de Manutenção e Inventário
+        // 3. Catálogos de Manutenção
         register(cacheManager, CacheNames.MANUTENCAO_CATEGORIAS_ATIVAS, Duration.ofHours(12), 20);
         register(cacheManager, CacheNames.MANUTENCAO_SUBCATEGORIAS_ATIVAS, Duration.ofHours(12), 50);
         register(cacheManager, CacheNames.MANUTENCAO_SUBCATEGORIAS_POR_CAT, Duration.ofHours(12), 100);
         register(cacheManager, CacheNames.MANUTENCAO_TIPOS_POR_SUB, Duration.ofHours(12), 200);
         register(cacheManager, CacheNames.MANUTENCAO_SALAS_POR_ANDAR, Duration.ofHours(12), 30);
         register(cacheManager, CacheNames.MANUTENCAO_RESPONSAVEIS, Duration.ofMinutes(30), 20);
+        register(cacheManager, CacheNames.AUXILIARES_PAGINADAS, Duration.ofHours(6), 300);
+        register(cacheManager, CacheNames.MANUTENCAO_CATALOGO_PAGINADO, Duration.ofHours(6), 200);
+        register(cacheManager, CacheNames.MANUTENCAO_SALAS_PAGINADAS, Duration.ofHours(6), 200);
+        register(cacheManager, CacheNames.MANUTENCAO_DASHBOARD, Duration.ofMinutes(5), 50);
+
+        // 4. Inventário
         register(cacheManager, CacheNames.INVENTARIO_TIPOS_ATIVOS, Duration.ofHours(12), 50);
         register(cacheManager, CacheNames.INVENTARIO_CARACTERISTICAS_POR_TIPO, Duration.ofHours(12), 200);
+        register(cacheManager, CacheNames.INVENTARIO_AUXILIARES_PAGINADO, Duration.ofHours(6), 200);
 
-        // 3. Listagens paginadas e agregações de Servidores (objetos maiores TTL e limite de memória mais restritos)
+        // 5. Listagens paginadas e agregações de Servidores (objetos maiores TTL e limite de memória mais restritos)
         register(cacheManager, CacheNames.SERVIDORES, Duration.ofMinutes(30), 500);
         register(cacheManager, CacheNames.DASHBOARD_RESUMO, Duration.ofMinutes(15), 10);
         register(cacheManager, CacheNames.CERTIFICADOS_A_VENCER, Duration.ofHours(6), 10);
@@ -50,12 +61,12 @@ public class CacheConfig {
         register(cacheManager, CacheNames.VINCULOS_PROCURADOR, Duration.ofHours(2), 100);
         register(cacheManager, CacheNames.VINCULOS_SISTEMA, Duration.ofHours(2), 100);
         register(cacheManager, CacheNames.SERVIDORES_DISPONIVEIS_USUARIO, Duration.ofMinutes(30), 10);
+        register(cacheManager, CacheNames.SERVIDORES_SELECT, Duration.ofMinutes(30), 10);
+        register(cacheManager, CacheNames.SERVIDORES_EXCLUDED, Duration.ofMinutes(30), 200);
+        register(cacheManager, CacheNames.SERVIDOR_EXCLUDED_BY_ID, Duration.ofMinutes(30), 200);
+        register(cacheManager, CacheNames.SERVIDOR_PHOTO_PATH, Duration.ofHours(6), 2000);
 
         return cacheManager;
-
-//        cacheManager.setCaffeine(caffeineCacheBuilder());
-
-//        return cacheManager;
     }
 
     private void register(CaffeineCacheManager manager, String name, Duration ttl, long maxSize) {
@@ -68,18 +79,4 @@ public class CacheConfig {
                         .build()
         );
     }
-
-//    private Caffeine<Object, Object> caffeineCacheBuilder() {
-//        return Caffeine.newBuilder()
-//                // Define que o cache expira 12 horas após ter sido criado/atualizado.
-//                // Isso garante que se algum evento falhar, o cache não ficará defasado para sempre.
-//                .expireAfterWrite(12, TimeUnit.HOURS)
-//
-//                // Define o tamanho máximo de registros por cache (protege a memória RAM).
-//                // Se chegar no limite, o Caffeine apaga os menos usados automaticamente.
-//                .maximumSize(5000)
-//
-//                // Opcional: Registra métricas de uso (Hits/Misses)
-//                .recordStats();
-//    }
 }

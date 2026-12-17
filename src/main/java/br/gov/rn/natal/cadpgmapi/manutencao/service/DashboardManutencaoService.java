@@ -1,11 +1,13 @@
 package br.gov.rn.natal.cadpgmapi.manutencao.service;
 
+import br.gov.rn.natal.cadpgmapi.config.CacheNames;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.ChamadoManutencao;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.enums.EstadoChamado;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.DashboardManutencaoResponseDTO;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.ItemAgrupadoDTO;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.ChamadoManutencaoRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +23,11 @@ public class DashboardManutencaoService {
     private final ChamadoManutencaoRepository chamadoRepository;
 
     @Transactional(readOnly = true)
+    @Cacheable(
+            value = CacheNames.MANUTENCAO_DASHBOARD,
+            key = "{#inicioFiltro != null ? #inicioFiltro.toString() : T(java.time.LocalDate).now().minusMonths(1).toString(), " +
+                    "#fimFiltro != null ? #fimFiltro.toString() : 'hoje:' + T(java.time.LocalDate).now().toString()}"
+    )
     public DashboardManutencaoResponseDTO gerarDashboard(LocalDate inicioFiltro, LocalDate fimFiltro) {
         LocalDateTime inicio = (inicioFiltro != null) ? inicioFiltro.atStartOfDay() : LocalDate.now().minusMonths(1).atStartOfDay();
         LocalDateTime fim = (fimFiltro != null) ? fimFiltro.atTime(23, 59, 59) : LocalDateTime.now();

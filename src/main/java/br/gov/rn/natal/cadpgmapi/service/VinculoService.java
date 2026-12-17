@@ -10,7 +10,10 @@ import br.gov.rn.natal.cadpgmapi.repository.VinculoRepository;
 import br.gov.rn.natal.cadpgmapi.service.generic.BaseNameGenericService;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -36,6 +39,26 @@ public class VinculoService extends BaseNameGenericService<Vinculo, VinculoReque
     @Cacheable(value = CacheNames.VINCULOS)
     public List<VinculoResponseDTO> findAllSelect() {
         return List.copyOf(super.findAllSelect());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.AUXILIARES_PAGINADAS,
+            key = "{'vinculo', 'all', #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}")
+    public Page<VinculoResponseDTO> findAll(Pageable pageable) {
+        return super.findAll(pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.AUXILIARES_PAGINADAS,
+            key = "{'vinculo', 'filter', #filter != null ? #filter.trim().toLowerCase() : '', #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}")
+    public Page<VinculoResponseDTO> findByFilterName(String filter, Pageable pageable) {
+        // Chamar repository diretamente se filter vazio evita preocupação com self-invocation de super.findAll
+        if (filter == null || filter.trim().isEmpty()) {
+            return super.findAll(pageable);
+        }
+        return super.findByFilterName(filter, pageable);
     }
 
     // ================================================================

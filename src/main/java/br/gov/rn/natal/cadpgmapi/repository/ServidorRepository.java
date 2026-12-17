@@ -10,6 +10,7 @@ import br.gov.rn.natal.cadpgmapi.models.ServidorShadowProjection;
 import jakarta.persistence.QueryHint;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -22,6 +23,10 @@ import java.util.Optional;
 @Repository
 public interface ServidorRepository extends JpaRepository<Servidor, Integer>,
         JpaSpecificationExecutor<Servidor> {
+
+    @Override
+    @EntityGraph(attributePaths = {"cargo", "lotacao", "setor", "status", "vinculo", "usuario"})
+    Page<Servidor> findAll(Specification<Servidor> spec, Pageable pageable);
 
     /* ==================================
      CONSULTAS PARA STATUS ATIVOS
@@ -199,28 +204,39 @@ public interface ServidorRepository extends JpaRepository<Servidor, Integer>,
     Optional<ServidorShadowProjection> checkEmailInstitucionalStatus(@Param("email") String email);
 
     // Busca paginada de todos os Servidores com status DESLIGADO
-    @Query(value = "SELECT * FROM servidor WHERE excluded = true ORDER BY excluded_date DESC ",
-            countQuery = "SELECT count(*) FROM servidor WHERE excluded = true",
-            nativeQuery = true)
-
-    @QueryHints({
-            @QueryHint(name = "org.hibernate.readOnly", value = "true")
-    })
+//    @Query(value = "SELECT * FROM servidor WHERE excluded = true ORDER BY excluded_date DESC ",
+//            countQuery = "SELECT count(*) FROM servidor WHERE excluded = true",
+//            nativeQuery = true)
+//
+//    @QueryHints({
+//            @QueryHint(name = "org.hibernate.readOnly", value = "true")
+//    })
+    @EntityGraph(attributePaths = {"cargo", "lotacao", "setor", "status", "vinculo", "usuario"})
+    @Query("SELECT s FROM Servidor s WHERE s.excluded = true")
     Page<Servidor> findAllExcluded(Pageable pageable);
 
     // Busca um Servidor com status DESLIGADO por ID
-    @Query(value = "SELECT * FROM servidor WHERE excluded = true AND id = :id",
-            nativeQuery = true)
+//    @Query(value = "SELECT * FROM servidor WHERE excluded = true AND id = :id",
+//            nativeQuery = true)
+    @EntityGraph(attributePaths = {
+            "cargo", "lotacao", "setor", "status", "vinculo", "usuario", "sistemas", "aliases", "procuradores"
+    })
+    @Query("SELECT s FROM Servidor s WHERE s.excluded = true AND s.id = :id")
     Optional<Servidor> getExcludedById(@Param("id") Integer id);
 
     // Filtragem paginada de Servidores DESLIGADOS por nome/cpf (Search da aba de excluídos)
-    @Query(value = "SELECT * FROM servidor WHERE excluded = true AND (nome LIKE CONCAT('%', :term, '%') OR cpf LIKE CONCAT('%', :term, '%'))",
-            countQuery = "SELECT count(*) FROM servidor WHERE excluded = true AND (nome LIKE CONCAT('%', :term, '%') OR cpf LIKE CONCAT('%', :term, '%'))",
-            nativeQuery = true)
-
-    @QueryHints({
-            @QueryHint(name = "org.hibernate.readOnly", value = "true")
-    })
+//    @Query(value = "SELECT * FROM servidor WHERE excluded = true AND (nome LIKE CONCAT('%', :term, '%') OR cpf LIKE CONCAT('%', :term, '%'))",
+//            countQuery = "SELECT count(*) FROM servidor WHERE excluded = true AND (nome LIKE CONCAT('%', :term, '%') OR cpf LIKE CONCAT('%', :term, '%'))",
+//            nativeQuery = true)
+//
+//    @QueryHints({
+//            @QueryHint(name = "org.hibernate.readOnly", value = "true")
+//    })
+    @EntityGraph(attributePaths = {"cargo", "lotacao", "setor", "status", "vinculo", "usuario"})
+    @Query("""
+        SELECT s FROM Servidor s WHERE s.excluded = true
+        AND (LOWER(s.nome) LIKE LOWER(CONCAT('%', :term, '%')) OR s.cpf LIKE CONCAT('%', :term, '%'))
+    """)
     Page<Servidor> searchExcluded(@Param("term") String term, Pageable pageable);
 
     // Faz atualização automática de um Servidor DESLIGADO para ATIVO (READMISSÃO)

@@ -8,6 +8,9 @@ public final class CacheNames {
 
     private CacheNames() {}
 
+    // Segurança / Autenticação]:
+    public static final String AUTH_USER_PRINCIPAL = "authUserPrincipalCache";
+
     // Tabelas auxiliares (alta leitura / baixíssima mutação)
     public static final String ALIASES = "aliasesCache";
     public static final String CARGOS = "cargosCache";
@@ -29,6 +32,12 @@ public final class CacheNames {
     public static final String VINCULOS_SISTEMA = "vinculosSistemaCache";
     public static final String SERVIDORES_DISPONIVEIS_USUARIO = "servidoresDisponiveisUsuarioCache";
 
+    // Servidores (listagens complementares, desligados e foto)
+    public static final String SERVIDORES_SELECT = "servidoresSelectCache";
+    public static final String SERVIDORES_EXCLUDED = "servidoresExcludedCache";
+    public static final String SERVIDOR_EXCLUDED_BY_ID = "servidorExcludedByIdCache";
+    public static final String SERVIDOR_PHOTO_PATH = "servidorPhotoPathCache";
+
     // Módulo Manutenção
     public static final String MANUTENCAO_CATEGORIAS_ATIVAS = "manutencaoCategoriasAtivasCache";
     public static final String MANUTENCAO_SUBCATEGORIAS_ATIVAS = "manutencaoSubcategoriasAtivasCache";
@@ -36,8 +45,16 @@ public final class CacheNames {
     public static final String MANUTENCAO_TIPOS_POR_SUB = "manutencaoTiposPorSubCache";
     public static final String MANUTENCAO_SALAS_POR_ANDAR = "manutencaoSalasPorAndarCache";
     public static final String MANUTENCAO_RESPONSAVEIS = "manutencaoResponsaveisCache";
+    public static final String MANUTENCAO_DASHBOARD = "manutencaoDashboardCache";
+    public static final String MANUTENCAO_CATALOGO_PAGINADO = "manutencaoCatalogoPaginadoCache";
+    public static final String MANUTENCAO_SALAS_PAGINADAS = "manutencaoSalasPaginadasCache";
 
     // Módulo Inventário
     public static final String INVENTARIO_TIPOS_ATIVOS = "inventarioTiposAtivosCache";
     public static final String INVENTARIO_CARACTERISTICAS_POR_TIPO = "inventarioCaracteristicasPorTipoCache";
+    public static final String INVENTARIO_AUXILIARES_PAGINADO = "inventarioAuxiliaresPaginadoCache";
+
+    //Listagens paginadas de tabelas auxiliares:
+    public static final String AUXILIARES_PAGINADAS = "auxiliaresPaginadasCache";
+
 }

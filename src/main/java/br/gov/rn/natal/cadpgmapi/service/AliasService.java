@@ -41,6 +41,14 @@ public class AliasService extends BaseGenericService<Alias, AliasRequestDTO, Ali
         return List.copyOf(super.findAllSelect());
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.AUXILIARES_PAGINADAS,
+            key = "{'alias', 'all', #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}")
+    public Page<AliasResponseDTO> findAll(Pageable pageable) {
+        return super.findAll(pageable);
+    }
+
     // ================================================================
     // SÓ REGRA DE NEGÓCIO, ZERO CÓDIGO DE INFRAESTRUTURA
     // ================================================================

@@ -22,7 +22,7 @@ import java.io.IOException;
 @RequiredArgsConstructor
 public class SecurityFilter extends OncePerRequestFilter {
     private final TokenService tokenService;
-    private final UsuarioRepository usuarioRepository;
+    private final UserAuthCacheService userAuthCacheService;
 
     @Override
     protected void doFilterInternal(
@@ -42,17 +42,22 @@ public class SecurityFilter extends OncePerRequestFilter {
                 // 3. Extrai o username (subject) do token já assinado e válido
                 String username = decodedJWT.getSubject();
 
-                // 4. Busca o usuário no banco — um token válido cujo dono não existe mais
-                //    é tratado como não autenticado (401), e não como erro interno (500).
-                Usuario usuario = usuarioRepository.findByUserName(username)
-                        .orElseThrow(() -> new UnauthorizedException(
-                                "Usuário do token não encontrado na base de dados."));
+                // 4. Recupera principal imutável do cache e bloqueia contas desativadas com 401 limpo
+                // (evita lançar exceção dentro do Filter fora do @RestControllerAdvice)
+                AuthenticatedUserPrincipal principal = userAuthCacheService.loadPrincipalByUsername(username);
+
+                if (!principal.activated()) {
+                    SecurityContextHolder.clearContext();
+                    response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Usuário desativado.");
+                    return;
+                }
 
                 // 5. Cria o objeto de autenticação que o Spring Security entende
+                // Principal é o snapshot imutável (authentication.getName() continua devolvendo userName
                 var authentication = new UsernamePasswordAuthenticationToken(
-                        usuario,
+                        principal,
                         null,
-                        usuario.getAuthorities()
+                        principal.getAuthorities()
                 );
 
                 // 6. Guardamos o JWT nos detalhes — o AuditAspect usa o 'iat' (data de login)

@@ -8,8 +8,10 @@ import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
 import br.gov.rn.natal.cadpgmapi.exception.ResourceNotFoundException;
 import br.gov.rn.natal.cadpgmapi.repository.UsuarioRepository;
 import br.gov.rn.natal.cadpgmapi.security.TokenService;
+import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
 import com.auth0.jwt.interfaces.DecodedJWT;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +24,7 @@ public class PasswordResetService {
     private final EmailService emailService;
     private final TokenService tokenService;
     private final PasswordEncoder passwordEncoder;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
     @Auditable(action = AuditAction.PASSWORD_RECOVERY, entity = "Segurança")
@@ -65,6 +68,7 @@ public class PasswordResetService {
         // 2. Atualiza a senha corretamente
         user.setPassword(passwordEncoder.encode(newPassword.trim()));
         usuarioRepository.save(user);
+        eventPublisher.publishEvent(new EntityChangeEvent(user));
     }
 
     // Verifica se o token é válido - se não está expirado ou já foi usado para redefinir a senha

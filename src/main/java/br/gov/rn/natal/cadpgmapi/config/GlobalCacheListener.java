@@ -37,6 +37,11 @@ public class GlobalCacheListener {
             clearCaches(
                     CacheNames.DASHBOARD_RESUMO,
                     CacheNames.SERVIDORES,
+                    CacheNames.SERVIDORES_SELECT,
+                    CacheNames.SERVIDORES_EXCLUDED,
+                    CacheNames.SERVIDOR_EXCLUDED_BY_ID,
+                    CacheNames.SERVIDOR_PHOTO_PATH,
+                    CacheNames.AUTH_USER_PRINCIPAL,
                     CacheNames.ANIVERSARIANTES,
                     CacheNames.FOLHA_PONTO,
                     CacheNames.VINCULOS_PROCURADOR,
@@ -49,7 +54,10 @@ public class GlobalCacheListener {
         // Usuário afeta hasUsuario/usuarioId em servidoresCache e os combos de disponibilidade
         else if (entity instanceof Usuario) {
             clearCaches(
+                    CacheNames.AUTH_USER_PRINCIPAL,
                     CacheNames.SERVIDORES,
+                    CacheNames.SERVIDORES_EXCLUDED,
+                    CacheNames.SERVIDOR_EXCLUDED_BY_ID,
                     CacheNames.SERVIDORES_DISPONIVEIS_USUARIO,
                     CacheNames.MANUTENCAO_RESPONSAVEIS
             );
@@ -57,28 +65,46 @@ public class GlobalCacheListener {
 
         // Invalidação cruzada garante consistência nos DTOs compostos de ServidorResponseDTO e relatórios.
         else if (entity instanceof Alias) {
-            clearCaches(CacheNames.ALIASES, CacheNames.SERVIDORES);
+            clearCaches(
+                    CacheNames.ALIASES,
+                    CacheNames.SERVIDORES,
+                    CacheNames.SERVIDORES, CacheNames.SERVIDORES_SELECT,
+                    CacheNames.SERVIDORES_EXCLUDED, CacheNames.SERVIDOR_EXCLUDED_BY_ID
+            );
         }
         else if (entity instanceof Procurador) {
             clearCaches(
                     CacheNames.PROCURADORES,
                     CacheNames.PROCURADORES_FULL,
                     CacheNames.CERTIFICADOS_A_VENCER,
+                    CacheNames.AUXILIARES_PAGINADAS,
                     CacheNames.SERVIDORES,
+                    CacheNames.SERVIDORES_SELECT,
+                    CacheNames.SERVIDORES_EXCLUDED,
+                    CacheNames.SERVIDOR_EXCLUDED_BY_ID,
                     CacheNames.VINCULOS_PROCURADOR
             );
         }
         else if (entity instanceof Cargo) {
             clearCaches(
                     CacheNames.CARGOS,
+                    CacheNames.AUXILIARES_PAGINADAS,
                     CacheNames.SERVIDORES,
+                    CacheNames.SERVIDORES_SELECT,
+                    CacheNames.SERVIDORES_EXCLUDED,
+                    CacheNames.SERVIDOR_EXCLUDED_BY_ID,
                     CacheNames.FOLHA_PONTO,
                     CacheNames.ANIVERSARIANTES
             );
         }
         else if (entity instanceof Setor) {
-            clearCaches(CacheNames.SETORES,
+            clearCaches(
+                    CacheNames.SETORES,
+                    CacheNames.AUXILIARES_PAGINADAS,
                     CacheNames.SERVIDORES,
+                    CacheNames.SERVIDORES_SELECT,
+                    CacheNames.SERVIDORES_EXCLUDED,
+                    CacheNames.SERVIDOR_EXCLUDED_BY_ID,
                     CacheNames.FOLHA_PONTO,
                     CacheNames.ANIVERSARIANTES,
                     CacheNames.VINCULOS_PROCURADOR
@@ -87,14 +113,22 @@ public class GlobalCacheListener {
         else if (entity instanceof Sistema) {
             clearCaches(
                     CacheNames.SISTEMAS,
+                    CacheNames.AUXILIARES_PAGINADAS,
                     CacheNames.SERVIDORES,
+                    CacheNames.SERVIDORES_SELECT,
+                    CacheNames.SERVIDORES_EXCLUDED,
+                    CacheNames.SERVIDOR_EXCLUDED_BY_ID,
                     CacheNames.VINCULOS_SISTEMA
             );
         }
         else if (entity instanceof Status) {
             clearCaches(
                     CacheNames.STATUS,
+                    CacheNames.AUXILIARES_PAGINADAS,
                     CacheNames.SERVIDORES,
+                    CacheNames.SERVIDORES_SELECT,
+                    CacheNames.SERVIDORES_EXCLUDED,
+                    CacheNames.SERVIDOR_EXCLUDED_BY_ID,
                     CacheNames.DASHBOARD_RESUMO,
                     CacheNames.FOLHA_PONTO,
                     CacheNames.ANIVERSARIANTES
@@ -103,13 +137,20 @@ public class GlobalCacheListener {
         else if (entity instanceof Vinculo) {
             clearCaches(
                     CacheNames.VINCULOS,
+                    CacheNames.AUXILIARES_PAGINADAS,
                     CacheNames.SERVIDORES,
+                    CacheNames.SERVIDORES_SELECT,
+                    CacheNames.SERVIDORES_EXCLUDED,
+                    CacheNames.SERVIDOR_EXCLUDED_BY_ID,
                     CacheNames.DASHBOARD_RESUMO,
                     CacheNames.FOLHA_PONTO
             );
         }
         else if (entity instanceof Feriado) {
-            clearCaches(CacheNames.FERIADOS);
+            clearCaches(
+                    CacheNames.FERIADOS,
+                    CacheNames.AUXILIARES_PAGINADAS
+            );
         }
         // [ADICIONAR AQUI]: Invalidação unificada para Catálogo de Manutenção, Salas e Auxiliares de Inventário
         else if (entity instanceof CategoriaDemanda || entity instanceof Subcategoria || entity instanceof TipoServico) {
@@ -117,17 +158,28 @@ public class GlobalCacheListener {
                     CacheNames.MANUTENCAO_CATEGORIAS_ATIVAS,
                     CacheNames.MANUTENCAO_SUBCATEGORIAS_ATIVAS,
                     CacheNames.MANUTENCAO_SUBCATEGORIAS_POR_CAT,
-                    CacheNames.MANUTENCAO_TIPOS_POR_SUB
+                    CacheNames.MANUTENCAO_TIPOS_POR_SUB,
+                    CacheNames.MANUTENCAO_CATALOGO_PAGINADO
             );
         }
         else if (entity instanceof Sala) {
-            clearCaches(CacheNames.MANUTENCAO_SALAS_POR_ANDAR);
+            clearCaches(
+                    CacheNames.MANUTENCAO_SALAS_POR_ANDAR,
+                    CacheNames.MANUTENCAO_SALAS_PAGINADAS
+            );
         }
         else if (entity instanceof TipoMovel) {
-            clearCaches(CacheNames.INVENTARIO_TIPOS_ATIVOS, CacheNames.INVENTARIO_CARACTERISTICAS_POR_TIPO);
+            clearCaches(
+                    CacheNames.INVENTARIO_TIPOS_ATIVOS,
+                    CacheNames.INVENTARIO_CARACTERISTICAS_POR_TIPO,
+                    CacheNames.INVENTARIO_AUXILIARES_PAGINADO
+            );
         }
         else if (entity instanceof DescricaoCaracteristica) {
-            clearCaches(CacheNames.INVENTARIO_CARACTERISTICAS_POR_TIPO);
+            clearCaches(
+                    CacheNames.INVENTARIO_CARACTERISTICAS_POR_TIPO,
+                    CacheNames.INVENTARIO_AUXILIARES_PAGINADO
+            );
         }
     }
 
@@ -149,8 +201,18 @@ public class GlobalCacheListener {
             }
         }
 
-        // Avisa que a tabela principal está desatualizada!
-        sseService.notifyServidoresChanged(loggedUser);
+        if (event.getEntity() instanceof Servidor
+                || event.getEntity() instanceof Alias
+                || event.getEntity() instanceof Procurador
+                || event.getEntity() instanceof Cargo
+                || event.getEntity() instanceof Setor
+                || event.getEntity() instanceof Sistema
+                || event.getEntity() instanceof Status
+                || event.getEntity() instanceof Vinculo) {
+            // Avisa que a tabela principal está desatualizada!
+            sseService.notifyServidoresChanged(loggedUser);
+        }
+
     }
 
     private void clearCaches(String... cacheNames) {

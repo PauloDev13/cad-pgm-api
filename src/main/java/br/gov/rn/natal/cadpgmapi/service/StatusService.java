@@ -30,6 +30,14 @@ public class StatusService extends BaseGenericService<Status, StatusRequestDTO, 
         this.statusRepository = repository;
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.AUXILIARES_PAGINADAS,
+            key = "{'status', 'all', #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}")
+    public Page<StatusResponseDTO> findAll(Pageable pageable) {
+        return super.findAll(pageable);
+    }
+
     // ================================================================
     // MÉTODOS SOBRESCRITOS EXCLUSIVAMENTE PARA GERENCIAMENTO DO CACHE
     // ================================================================
@@ -65,6 +73,9 @@ public class StatusService extends BaseGenericService<Status, StatusRequestDTO, 
 
 
     @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.AUXILIARES_PAGINADAS,
+            key = "{'status', 'filter', #filter != null ? #filter.trim().toLowerCase() : '', " +
+                    "#pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}")
     public Page<StatusResponseDTO> findByFilterDescricao(String filter, Pageable pageable) {
         if (filter == null || filter.trim().isEmpty()) {
             return super.findAll(pageable); // Reaproveita o método do BaseGenericService!

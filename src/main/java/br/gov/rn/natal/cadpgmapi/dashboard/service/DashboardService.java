@@ -1,5 +1,6 @@
 package br.gov.rn.natal.cadpgmapi.dashboard.service;
 
+import br.gov.rn.natal.cadpgmapi.config.CacheNames;
 import br.gov.rn.natal.cadpgmapi.dashboard.dto.response.DashboardSummaryDTO;
 import br.gov.rn.natal.cadpgmapi.dashboard.dto.response.GraphItemDTO;
 import br.gov.rn.natal.cadpgmapi.repository.ServidorRepository;
@@ -21,7 +22,7 @@ public class DashboardService {
     @Transactional(readOnly = true)
     // Ativa o cache! Se 50 pessoas abrirem o dashboard no mesmo minuto,
     // o banco de dados só será consultado 1 vez. As outras 49 virão da memória RAM!
-    @Cacheable(value = "dashboardResumoCache")
+    @Cacheable(value = CacheNames.DASHBOARD_RESUMO)
     public DashboardSummaryDTO obterResumoGeral() {
 
         // Dispara as 3 consultas otimizadas

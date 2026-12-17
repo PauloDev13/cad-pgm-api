@@ -12,6 +12,8 @@ import br.gov.rn.natal.cadpgmapi.service.generic.BaseNameGenericService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +36,26 @@ public class ProcuradorService extends
             ApplicationEventPublisher eventPublisher) {
         super(repository, mapper, eventPublisher);
         this.procuradorRepository = repository;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.AUXILIARES_PAGINADAS,
+            key = "{'procurador', 'all', #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}")
+    public Page<ProcuradorResponseDTO> findAll(Pageable pageable) {
+        return super.findAll(pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.AUXILIARES_PAGINADAS,
+            key = "{'procurador', 'filter', #filter != null ? #filter.trim().toLowerCase() : '', #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}")
+    public Page<ProcuradorResponseDTO> findByFilterName(String filter, Pageable pageable) {
+        // Chamar repository diretamente se filter vazio evita preocupação com self-invocation de super.findAll
+        if (filter == null || filter.trim().isEmpty()) {
+            return super.findAll(pageable);
+        }
+        return super.findByFilterName(filter, pageable);
     }
 
     @Transactional(readOnly = true)

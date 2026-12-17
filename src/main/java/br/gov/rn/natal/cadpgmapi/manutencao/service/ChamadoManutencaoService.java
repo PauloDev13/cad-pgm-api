@@ -15,9 +15,12 @@ import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.*;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.*;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.specification.ChamadoManutencaoSpecification;
 import br.gov.rn.natal.cadpgmapi.repository.UsuarioRepository;
+import br.gov.rn.natal.cadpgmapi.security.AuthenticatedUserPrincipal;
 import br.gov.rn.natal.cadpgmapi.security.SecurityRoles;
+import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -45,13 +48,17 @@ public class ChamadoManutencaoService {
     private final TipoServicoRepository tipoServicoRepository;
     private final UsuarioRepository usuarioRepository;
     private final RequisicaoEcidadeService requisicaoEcidadeService;
+    private final ApplicationEventPublisher eventPublisher;
 
 
 
     @Transactional
     @Auditable(action = AuditAction.INSERT, entity = "Chamado de Manutenção")
     public ChamadoDetalheResponseDTO abrirChamado(AberturaChamadoRequestDTO dto) {
-        Usuario solicitante = getUsuarioAutenticado();
+
+        AuthenticatedUserPrincipal principal = getUsuarioAutenticado();
+
+        Usuario solicitante = usuarioRepository.getReferenceById(principal.id());
 
         // 1. Validação de Localização (Sala / Outro Local)
         Sala sala = null;
@@ -190,16 +197,19 @@ public class ChamadoManutencaoService {
                 tipoServico.getNome(),
                 chamado.getPrioridade().getRotulo(),
                 chamado.getAndar().getRotulo(),
-                solicitante.getName()
+                principal.displayName()
         ));
+
+        eventPublisher.publishEvent(new EntityChangeEvent(chamado));
 
         return buscarDetalhes(chamado.getId());
     }
 
     @Transactional(readOnly = true)
     public Page<ChamadoResumoResponseDTO> listarMeusChamados(Pageable pageable) {
-        Usuario solicitante = getUsuarioAutenticado();
-        return chamadoRepository.findBySolicitanteId(solicitante.getId(), pageable)
+        AuthenticatedUserPrincipal principal = getUsuarioAutenticado();
+
+        return chamadoRepository.findBySolicitanteId(principal.id(), pageable)
                 .map(this::toResumoDTO);
     }
 
@@ -213,16 +223,15 @@ public class ChamadoManutencaoService {
             Integer responsavelId,
             Pageable pageable
     ) {
-        Usuario usuarioLogado = getUsuarioAutenticado();
-
+        AuthenticatedUserPrincipal principal = getUsuarioAutenticado();
         /**
          * Identifica se o usuário autenticado possui o perfil 'admin' ou 'admin-daglc" para exibir todos
          * os registros independente do estado, mantendo a restrição para os demais perfis.
          */
-        boolean visualizarTodos = possuiVisaoIrrrestritaFitla(usuarioLogado);
+        boolean visualizarTodos = possuiVisaoIrrrestritaFitla(principal);
 
         Specification<ChamadoManutencao> spec = ChamadoManutencaoSpecification.filaGeral(
-                usuarioLogado.getId(),
+                principal.id(),
                 visualizarTodos,
                 estado,
                 categoriaId,
@@ -239,7 +248,8 @@ public class ChamadoManutencaoService {
     @Transactional
     @Auditable(action = AuditAction.UPDATE, entity = "Chamado de Manutenção")
     public ChamadoDetalheResponseDTO atualizarDadosAdministrativos(Integer id, AtualizarDadosAdministrativosRequestDTO dto) {
-        Usuario ator = getUsuarioAutenticado();
+        AuthenticatedUserPrincipal principal = getUsuarioAutenticado();
+        Usuario ator = usuarioRepository.getReferenceById(principal.id());
 
         ChamadoManutencao chamado = chamadoRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Chamado não encontrado: " + id));
@@ -328,9 +338,11 @@ public class ChamadoManutencaoService {
         AuditContextHolder.setLogDetalhes(String.format(
                 "ATUALIZAÇÃO ADMINISTRATIVA: Chamado %s atualizado por %s. Detalhes: %s.",
                 chamado.getProtocolo(),
-                ator.getName(),
+                principal.displayName(),
                 resumoAlteracoes
         ));
+
+        eventPublisher.publishEvent(new EntityChangeEvent(chamado));
 
         return buscarDetalhes(id);
     }
@@ -351,7 +363,8 @@ public class ChamadoManutencaoService {
     @Transactional
     @Auditable(action = AuditAction.UPDATE, entity = "Chamado de Manutenção")
     public ChamadoDetalheResponseDTO atribuirResponsavel(Integer id, AtribuicaoChamadoRequestDTO dto) {
-        Usuario ator = getUsuarioAutenticado();
+        AuthenticatedUserPrincipal principal = getUsuarioAutenticado();
+        Usuario ator = usuarioRepository.getReferenceById(principal.id());
 
         ChamadoManutencao chamado = chamadoRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Chamado não encontrado: " + id));
@@ -417,7 +430,7 @@ public class ChamadoManutencaoService {
                     chamado.getProtocolo(),
                     responsavelAnterior.getName(),
                     novoResponsavel.getName(),
-                    ator.getName(),
+                    principal.displayName(),
                     obsAuditoria
             ));
         } else {
@@ -429,6 +442,8 @@ public class ChamadoManutencaoService {
                     obsAuditoria
             ));
         }
+
+        eventPublisher.publishEvent(new EntityChangeEvent(chamado));
 
         return buscarDetalhes(id);
     }
@@ -442,7 +457,8 @@ public class ChamadoManutencaoService {
     @Transactional
     @Auditable(action = AuditAction.UPDATE, entity = "Chamado de Manutenção")
     public ChamadoDetalheResponseDTO iniciarAtendimento(Integer id, IniciarAtendimentoRequestDTO dto) {
-        Usuario ator = getUsuarioAutenticado();
+        AuthenticatedUserPrincipal principal = getUsuarioAutenticado();
+        Usuario ator = usuarioRepository.getReferenceById(principal.id());
 
         ChamadoManutencao chamado = chamadoRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Chamado não encontrado: " + id));
@@ -490,10 +506,11 @@ public class ChamadoManutencaoService {
         AuditContextHolder.setLogDetalhes(String.format(
                 "INÍCIO DE ATENDIMENTO: Execução dos serviços iniciada no chamado %s pelo operador '%s'. Observações iniciais: %s.",
                 chamado.getProtocolo(),
-                ator.getName(),
+                principal.displayName(),
                 obsInicio
         ));
 
+        eventPublisher.publishEvent(new EntityChangeEvent(chamado));
 
         return buscarDetalhes(id);
     }
@@ -501,7 +518,8 @@ public class ChamadoManutencaoService {
     @Transactional
     @Auditable(action = AuditAction.UPDATE, entity = "Chamado de Manutenção")
     public ChamadoDetalheResponseDTO concluirAtendimento(Integer id, ConcluirChamadoRequestDTO dto) {
-        Usuario ator = getUsuarioAutenticado();
+        AuthenticatedUserPrincipal principal = getUsuarioAutenticado();
+        Usuario ator = usuarioRepository.getReferenceById(principal.id());
 
         ChamadoManutencao chamado = chamadoRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Chamado não encontrado: " + id));
@@ -546,10 +564,12 @@ public class ChamadoManutencaoService {
         AuditContextHolder.setLogDetalhes(String.format(
                 "CONCLUSÃO: Serviços concluídos no chamado %s pelo operador '%s'. Laudo/Observação: %s. eCidade: %s.",
                 chamado.getProtocolo(),
-                ator.getName(),
+                principal.displayName(),
                 laudoConclusao,
                 infoEcidade
         ));
+
+        eventPublisher.publishEvent(new EntityChangeEvent(chamado));
 
         return buscarDetalhes(id);
     }
@@ -557,8 +577,8 @@ public class ChamadoManutencaoService {
     @Transactional
     @Auditable(action = AuditAction.UPDATE, entity = "Chamado de Manutenção")
     public ChamadoDetalheResponseDTO cancelarChamado(Integer id, CancelarChamadoRequestDTO dto) {
-
-        Usuario autenticado = getUsuarioAutenticado();
+        AuthenticatedUserPrincipal principal = getUsuarioAutenticado();
+        Usuario autenticado = usuarioRepository.getReferenceById(principal.id());
 
         ChamadoManutencao chamado = chamadoRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Chamado não encontrado: " + id));
@@ -567,9 +587,10 @@ public class ChamadoManutencaoService {
             throw new BusinessException("Não é possível cancelar um chamado que já se encontra " + chamado.getEstado().getRotulo() + ".");
         }
 
-        boolean isSolicitante = chamado.getSolicitante().getId().equals(autenticado.getId());
+        boolean isSolicitante = chamado.getSolicitante().getId().equals(principal.id());
 
-        boolean isTramitador = autenticado.getAuthorities().stream()
+
+        boolean isTramitador = principal.authorities().stream()
                 .anyMatch(a -> Objects.requireNonNull(a.getAuthority()).equalsIgnoreCase(SecurityRoles.TRAMITADOR));
 
         // Regra de Negócio de Cancelamento:
@@ -611,23 +632,33 @@ public class ChamadoManutencaoService {
                 "CANCELAMENTO: Chamado %s cancelado no estado '%s' por '%s' (%s). Motivo: %s.",
                 chamado.getProtocolo(),
                 estadoAnt.getRotulo(),
-                autenticado.getName(),
+                principal.displayName(),
                 papelAtor,
                 dto.motivo().trim()
         ));
+
+        eventPublisher.publishEvent(new EntityChangeEvent(chamado));
 
         return buscarDetalhes(id);
     }
 
     // --- MÉTODOS AUXILIARES ---
-    private Usuario getUsuarioAutenticado() {
+    private  AuthenticatedUserPrincipal getUsuarioAutenticado() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
 
-        if (auth == null || !auth.isAuthenticated() || !(auth.getPrincipal() instanceof Usuario usuario)) {
+        if (auth == null || !auth.isAuthenticated()) {
             throw new ForbiddenException("Usuário não autenticado no contexto de segurança.");
         }
 
-        return usuario;
+        if (auth.getPrincipal() instanceof AuthenticatedUserPrincipal principal) {
+            return principal;
+        }
+
+        if (auth.getPrincipal() instanceof Usuario usuario) {
+            return AuthenticatedUserPrincipal.from(usuario);
+        }
+
+        throw new ForbiddenException("Usuário não autenticado no contexto de segurança.");
     }
 
     /**
@@ -635,7 +666,7 @@ public class ChamadoManutencaoService {
      * @param usuario
      * @return
      */
-    private boolean possuiVisaoIrrrestritaFitla(Usuario usuario) {
+    private boolean possuiVisaoIrrrestritaFitla(AuthenticatedUserPrincipal usuario) {
         if(usuario == null || usuario.getAuthorities() == null) return false;
 
         return usuario.getAuthorities().stream()
@@ -646,8 +677,10 @@ public class ChamadoManutencaoService {
     }
 
     private void validarPermissao(String authority) {
-        Usuario user = getUsuarioAutenticado();
-        boolean hasAuth = user.getAuthorities().stream()
+        AuthenticatedUserPrincipal principal = getUsuarioAutenticado();
+        Usuario user = usuarioRepository.getReferenceById(principal.id());
+
+        boolean hasAuth = principal.authorities().stream()
                 .anyMatch(a -> Objects.requireNonNull(a.getAuthority()).equalsIgnoreCase(authority) || a.getAuthority().equalsIgnoreCase("admin"));
 
         if (!hasAuth) {

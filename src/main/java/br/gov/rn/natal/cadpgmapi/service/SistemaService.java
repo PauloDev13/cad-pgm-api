@@ -10,7 +10,10 @@ import br.gov.rn.natal.cadpgmapi.repository.SistemaRepository;
 import br.gov.rn.natal.cadpgmapi.service.generic.BaseNameGenericService;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -38,6 +41,26 @@ public class SistemaService extends BaseNameGenericService<
     @Cacheable(value = CacheNames.SISTEMAS)
     public List<SistemaResponseDTO> findAllSelect() {
         return List.copyOf(super.findAllSelect());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.AUXILIARES_PAGINADAS,
+            key = "{'sistema', 'all', #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}")
+    public Page<SistemaResponseDTO> findAll(Pageable pageable) {
+        return super.findAll(pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.AUXILIARES_PAGINADAS,
+            key = "{'sistema', 'filter', #filter != null ? #filter.trim().toLowerCase() : '', #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}")
+    public Page<SistemaResponseDTO> findByFilterName(String filter, Pageable pageable) {
+        // Chamar repository diretamente se filter vazio evita preocupação com self-invocation de super.findAll
+        if (filter == null || filter.trim().isEmpty()) {
+            return super.findAll(pageable);
+        }
+        return super.findByFilterName(filter, pageable);
     }
 
     // ================================================================

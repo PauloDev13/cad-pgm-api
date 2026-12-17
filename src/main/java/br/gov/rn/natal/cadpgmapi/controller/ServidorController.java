@@ -188,7 +188,7 @@ public class ServidorController extends BaseController<
             description = "Retorna os registros excluídos com 'Soft Delete'")
     public Page<ServidorResponseDTO> getExcluded(
             @ParameterObject @PageableDefault(
-                    sort = "nome", direction = Sort.Direction.ASC) Pageable pageable
+                    sort = "excludedDate", direction = Sort.Direction.DESC) Pageable pageable
     ) {
         return service.listExcluded(pageable);
     }

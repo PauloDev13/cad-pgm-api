@@ -44,6 +44,8 @@ public class DescricaoCaracteristicaService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.INVENTARIO_AUXILIARES_PAGINADO,
+            key = "{#tipoMovelId, #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}")
     public Page<DescricaoCaracteristicaResponseDTO> listarPaginadoPorTipo(Integer tipoMovelId, Pageable pageable) {
         if (tipoMovelId != null) {
             tipoMovelService.obterEntidadePorId(tipoMovelId);
