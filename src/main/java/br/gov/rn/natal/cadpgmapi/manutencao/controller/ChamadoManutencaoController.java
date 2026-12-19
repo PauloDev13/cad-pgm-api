@@ -6,6 +6,7 @@ import br.gov.rn.natal.cadpgmapi.manutencao.dto.request.*;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.ChamadoDetalheResponseDTO;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.ChamadoResumoResponseDTO;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.ResponsavelComboResponseDTO;
+import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.ResumoChamadosResponsavelResponseDTO;
 import br.gov.rn.natal.cadpgmapi.manutencao.service.ChamadoManutencaoService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -84,7 +85,18 @@ public class ChamadoManutencaoController {
         return ResponseEntity.ok(chamadoService.listarResponsaveisDisponiveis());
     }
 
-    // 3. Atribuição: Requer roles 'almoxarifado' E 'tramitador'
+    // 3. Endpoint consultado pelo Angular no login, F5 e reconexão SSE
+    @GetMapping("/responsavel/resumo")
+    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc', 'almoxarifado', 'tramitador')")
+    @Operation(
+            summary = "Obtém o total de chamados ativos sob responsabilidade do usuário autenticado",
+            description = "Contabiliza chamados nos estados ATRIBUIDO e EM_ATENDIMENTO vinculados ao usuário do token JWT."
+    )
+    public ResponseEntity<ResumoChamadosResponsavelResponseDTO> obterResumoChamadosResponsavel() {
+        return ResponseEntity.ok(chamadoService.obterResumoChamadosResponsavel());
+    }
+
+    // 4. Atribuição: Requer roles 'almoxarifado' E 'tramitador'
     @PostMapping("/{id}/atribuicao")
     @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc') or hasAllAuthorities('almoxarifado', 'tramitador')")
     @Operation(summary = "Atribui ou reatribui o chamado a um servidor do almoxarifado",
@@ -96,7 +108,7 @@ public class ChamadoManutencaoController {
         return ResponseEntity.ok(chamadoService.atribuirResponsavel(id, dto));
     }
 
-    // 4. Iniciar: Requer roles 'almoxarifado' E 'tramitador'
+    // 5. Iniciar: Requer roles 'almoxarifado' E 'tramitador'
     @PostMapping("/{id}/iniciar")
     @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc') or hasAllAuthorities('almoxarifado', 'tramitador')")
     @Operation(summary = "Inicia o atendimento operacional do chamado",
@@ -108,7 +120,7 @@ public class ChamadoManutencaoController {
         return ResponseEntity.ok(chamadoService.iniciarAtendimento(id, dto));
     }
 
-    // 5. Concluir: Requer roles 'almoxarifado' E 'tramitador'
+    // 6. Concluir: Requer roles 'almoxarifado' E 'tramitador'
     @PostMapping("/{id}/concluir")
     @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc') or hasAllAuthorities('almoxarifado', 'tramitador')")
     @Operation(summary = "Conclui a execução do chamado",
@@ -120,7 +132,7 @@ public class ChamadoManutencaoController {
         return ResponseEntity.ok(chamadoService.concluirAtendimento(id, dto));
     }
 
-    // 6. Cancelamento: Acesso autenticado na borda; validação fina (Solicitante vs Tramitador) no Service
+    // 7. Cancelamento: Acesso autenticado na borda; validação fina (Solicitante vs Tramitador) no Service
     @PostMapping("/{id}/cancelar")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Cancela o chamado",
@@ -132,7 +144,7 @@ public class ChamadoManutencaoController {
         return ResponseEntity.ok(chamadoService.cancelarChamado(id, dto));
     }
 
-    // 7. Atualização de Dados Administrativos: Requer roles 'almoxarifado' E 'tramitador'
+    // 8. Atualização de Dados Administrativos: Requer roles 'almoxarifado' E 'tramitador'
     @PatchMapping("/{id}/dados-administrativos")
     @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc') or hasAllAuthorities('almoxarifado', 'tramitador')")
     @Operation(summary = "Atualiza dados administrativos do chamado (prioridade, prazo de conclusão, tombo e e-Cidade)",

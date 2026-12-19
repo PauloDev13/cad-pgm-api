@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 @Entity
 @Table(name = "chamado_manutencao")
@@ -111,12 +112,21 @@ public class ChamadoManutencao {
     @Builder.Default
     private List<RequisicaoEcidade> requisicoesEcidade = new ArrayList<>();
 
+    // HELPERS DE DOMÍNIO
     public void adicionarRequisicao(RequisicaoEcidade requisicao) {
         requisicoesEcidade.add(requisicao);
         requisicao.setChamado(this);
     }
+
     public void removerRequisicao(RequisicaoEcidade requisicao) {
         requisicoesEcidade.remove(requisicao);
         requisicao.setChamado(null);
+    }
+
+    // Helper de domínio para verificar se o ID informado já é o responsável atual
+    public boolean isResponsavelAtual(Integer usuarioId) {
+        return this.responsavel != null
+                && usuarioId != null
+                && Objects.equals(this.responsavel.getId(), usuarioId);
     }
 }

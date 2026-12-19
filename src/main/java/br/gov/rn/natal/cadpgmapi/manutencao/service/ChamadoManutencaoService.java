@@ -10,8 +10,10 @@ import br.gov.rn.natal.cadpgmapi.exception.ForbiddenException;
 import br.gov.rn.natal.cadpgmapi.exception.ResourceNotFoundException;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.*;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.enums.*;
+import br.gov.rn.natal.cadpgmapi.manutencao.domain.event.ChamadoResponsavelAlteradoEvent;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.request.*;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.*;
+import br.gov.rn.natal.cadpgmapi.manutencao.listener.ChamadoNotificationListener;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.*;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.specification.ChamadoManutencaoSpecification;
 import br.gov.rn.natal.cadpgmapi.repository.UsuarioRepository;
@@ -77,7 +79,10 @@ public class ChamadoManutencaoService {
 
         } else {
             if (dto.localDescricao() == null || dto.localDescricao().trim().isBlank()) {
-                throw new BusinessException("A descrição do local é obrigatória quando a opção 'Outro' for selecionada.");
+                throw new BusinessException("""
+                        A descrição do local é obrigatória
+                        quando a opção <strong>(Outro)</strong> for selecionada.
+                        """);
             }
         }
 
@@ -255,8 +260,11 @@ public class ChamadoManutencaoService {
                 .orElseThrow(() -> new ResourceNotFoundException("Chamado não encontrado: " + id));
 
         if (chamado.getEstado().isFinalizado()) {
-            throw new BusinessException("Não é possível alterar dados administrativos de um chamado que já se encontra "
-                    + chamado.getEstado().getRotulo() + ".");
+            throw new BusinessException("""
+                    Não é possível alterar dados administrativos de
+                    um chamado que já se encontra
+                    """.formatted(chamado.getEstado().getRotulo()).strip()
+            );
         }
 
         List<String> alteracoes = new ArrayList<>();
@@ -287,10 +295,12 @@ public class ChamadoManutencaoService {
             String tomboLimpo = dto.movelRelacionado().trim();
 
             if (chamado.getSubcategoria().isRequerTombamento() && tomboLimpo.isBlank()) {
-                throw new BusinessException(String.format(
-                        "Para a subcategoria '%s', é obrigatório informar o número do tombo/patrimônio do móvel.",
-                        chamado.getSubcategoria().getNome()
-                ));
+                throw new BusinessException("""
+                        Para a subcategoria <strong>(%s)</strong>, é obrigatório 
+                        informaro número do tombo/patrimônio do móvel."
+                        """.formatted(chamado.getSubcategoria().getNome()).strip()
+
+                );
             }
 
             String novoTombo = tomboLimpo.isBlank() ? null : tomboLimpo;
@@ -370,8 +380,13 @@ public class ChamadoManutencaoService {
                 .orElseThrow(() -> new ResourceNotFoundException("Chamado não encontrado: " + id));
 
         if (chamado.getEstado().isFinalizado()) {
-            throw new BusinessException("Não é possível atribuir um chamado já finalizado (" + chamado.getEstado().getRotulo() + ").");
+            throw new BusinessException("""
+                    Não é possível atribuir um chamado já finalizado (%s).
+                    """.formatted(chamado.getEstado().getRotulo()).strip()
+            );
         }
+
+        validarReatribuicaoDeResponsavel(chamado, principal.id(), dto.responsavelId());
 
         Usuario novoResponsavel = usuarioRepository.findById(dto.responsavelId())
                 .orElseThrow(() -> new ResourceNotFoundException("Responsável informado não encontrado."));
@@ -385,12 +400,19 @@ public class ChamadoManutencaoService {
                 .anyMatch(a -> Objects.requireNonNull(a.getAuthority()).equalsIgnoreCase(SecurityRoles.ALMOXARIFADO));
 
         if (!isAlmoxarifado) {
-            throw new BusinessException("O usuário selecionado não possui a role 'almoxarifado' para receber atribuição.");
+            throw new BusinessException("""
+                    O usuário selecionado não possui o perfil
+                    <strong>(Almoxarifado)</strong> para receber atribuição.
+                    """);
         }
 
         Usuario responsavelAnterior = chamado.getResponsavel();
         EstadoChamado estadoAnterior = chamado.getEstado();
 
+        Integer responsavelAnteriorId = (responsavelAnterior != null) ? responsavelAnterior.getId() : null;
+        String responsavelAnteriorUserName = (responsavelAnterior != null) ? responsavelAnterior.getUsername() : null;
+
+        boolean mudouResponsavel = !Objects.equals(responsavelAnteriorId, novoResponsavel.getId());
         boolean isReatribuicao = (estadoAnterior != EstadoChamado.ABERTO && responsavelAnterior != null);
 
         EventoHistoricoChamado evento = (estadoAnterior == EstadoChamado.ABERTO)
@@ -445,6 +467,28 @@ public class ChamadoManutencaoService {
 
         eventPublisher.publishEvent(new EntityChangeEvent(chamado));
 
+        // Dispara evento tipado somente quando há troca/atribuição real de responsável
+        if (mudouResponsavel) {
+            TipoNotificacaoResponsavel tipoNotificacao = (responsavelAnteriorId == null)
+                    ? TipoNotificacaoResponsavel.ATRIBUICAO
+                    : TipoNotificacaoResponsavel.REATRIBUICAO;
+
+            eventPublisher.publishEvent(new ChamadoResponsavelAlteradoEvent(
+                    chamado.getId(),
+                    chamado.getProtocolo(),
+                    tipoNotificacao,
+                    responsavelAnteriorId,
+                    responsavelAnteriorUserName,
+                    novoResponsavel.getId(),
+                    novoResponsavel.getUsername(),
+                    novoResponsavel.getName(),
+                    principal.id(),
+                    principal.userName(),
+                    principal.displayName(),
+                    LocalDateTime.now()
+            ));
+        }
+
         return buscarDetalhes(id);
     }
 
@@ -452,6 +496,17 @@ public class ChamadoManutencaoService {
     @Cacheable(CacheNames.MANUTENCAO_RESPONSAVEIS)
     public List<ResponsavelComboResponseDTO> listarResponsaveisDisponiveis() {
         return usuarioRepository.findUsuariosAptosAtribuicaoManutencao();
+    }
+
+    // NOVO MÉTODO
+    @Transactional(readOnly = true)
+    public ResumoChamadosResponsavelResponseDTO obterResumoChamadosResponsavel() {
+        AuthenticatedUserPrincipal principal = getUsuarioAutenticado();
+        ResumoChamadosResponsavelResponseDTO resumo = chamadoRepository.contarResumoAtivosPorResponsavel(
+                principal.id(),
+                ChamadoNotificationListener.ESTADOS_ATIVOS_RESPONSAVEL
+        );
+        return resumo != null ? resumo : ResumoChamadosResponsavelResponseDTO.vazio(principal.id());
     }
 
     @Transactional
@@ -464,8 +519,10 @@ public class ChamadoManutencaoService {
                 .orElseThrow(() -> new ResourceNotFoundException("Chamado não encontrado: " + id));
 
         if (!chamado.getEstado().podeTransicionarPara(EstadoChamado.EM_ATENDIMENTO)) {
-            throw new BusinessException("Transição não permitida: O chamado está " + chamado.getEstado().getRotulo() +
-                    " e não pode ser iniciado.");
+            throw new BusinessException("""
+                    Transição não permitida:
+                    O chamado está <strong>(%s)</strong> e não pode ser iniciado.
+                    """.formatted(chamado.getEstado().getRotulo()).strip());
         }
 
         // Validação de Regra de Negócio: Tipo de Executor obrigatório
@@ -476,7 +533,10 @@ public class ChamadoManutencaoService {
         if (dto.tipoExecutor() == TipoExecutorChamado.OUTROS && (
                 dto.outroExecutor() == null || dto.outroExecutor().trim().isBlank())
         ) {
-            throw new BusinessException("Informe quem será o executor da demanda quando a opção selecionada for 'Outros'.");
+            throw new BusinessException("""
+                    Informe quem será o executor da demanda 
+                    quando a opção selecionada for <strong>(Outros)</strong>.
+                    """);
         }
 
         chamado.setEstado(EstadoChamado.EM_ATENDIMENTO);
@@ -525,7 +585,10 @@ public class ChamadoManutencaoService {
                 .orElseThrow(() -> new ResourceNotFoundException("Chamado não encontrado: " + id));
 
         if (!chamado.getEstado().podeTransicionarPara(EstadoChamado.CONCLUIDO)) {
-            throw new BusinessException("Transição não permitida: Apenas chamados em atendimento podem ser concluídos.");
+            throw new BusinessException("""
+                    Transição não permitida:
+                    Apenas chamados em atendimento podem ser concluídos.
+                """);
         }
 
         chamado.setEstado(EstadoChamado.CONCLUIDO);
@@ -571,6 +634,26 @@ public class ChamadoManutencaoService {
 
         eventPublisher.publishEvent(new EntityChangeEvent(chamado));
 
+        // Notifica responsável (silencioso) para decrementar o badge ao concluir
+        Usuario responsavel = chamado.getResponsavel();
+
+        if (responsavel != null) {
+            eventPublisher.publishEvent(new ChamadoResponsavelAlteradoEvent(
+                    chamado.getId(),
+                    chamado.getProtocolo(),
+                    TipoNotificacaoResponsavel.ATUALIZACAO_CARGA_CONCLUSAO,
+                    responsavel.getId(),
+                    responsavel.getUsername(),
+                    null,
+                    null,
+                    null,
+                    principal.id(),
+                    principal.userName(),
+                    principal.displayName(),
+                    LocalDateTime.now()
+            ));
+        }
+
         return buscarDetalhes(id);
     }
 
@@ -581,10 +664,13 @@ public class ChamadoManutencaoService {
         Usuario autenticado = usuarioRepository.getReferenceById(principal.id());
 
         ChamadoManutencao chamado = chamadoRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Chamado não encontrado: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Chamado com ID " + id + " não encontrado."));
 
         if (chamado.getEstado().isFinalizado()) {
-            throw new BusinessException("Não é possível cancelar um chamado que já se encontra " + chamado.getEstado().getRotulo() + ".");
+            throw new BusinessException("""
+                    Não é possível cancelar um chamado que já se encontra %s.
+                    """.formatted(chamado.getEstado().getRotulo()).strip()
+            );
         }
 
         boolean isSolicitante = chamado.getSolicitante().getId().equals(principal.id());
@@ -599,12 +685,18 @@ public class ChamadoManutencaoService {
         if (chamado.getEstado() == EstadoChamado.ABERTO) {
 
             if (!isSolicitante && !isTramitador) {
-                throw new ForbiddenException("Apenas o próprio solicitante ou um usuário tramitador pode cancelar um chamado aberto.");
+                throw new ForbiddenException("""
+                        Apenas o próprio solicitante ou um usuário
+                        tramitador pode cancelar um chamado aberto.
+                        """);
             }
         } else {
 
             if (!isTramitador) {
-                throw new ForbiddenException("Apenas usuários com a role 'tramitador' têm permissão para cancelar chamados em andamento.");
+                throw new ForbiddenException("""
+                        Apenas usuários com o perfil <strong>(tramitador)</strong> têm 
+                        permissão para cancelar chamados em andamento.
+                        """);
             }
         }
 
@@ -638,6 +730,26 @@ public class ChamadoManutencaoService {
         ));
 
         eventPublisher.publishEvent(new EntityChangeEvent(chamado));
+
+        // Notifica responsável (silencioso) para decrementar o badge ao cancelar
+        Usuario responsavel = chamado.getResponsavel();
+
+        if (responsavel != null) {
+            eventPublisher.publishEvent(new ChamadoResponsavelAlteradoEvent(
+                    chamado.getId(),
+                    chamado.getProtocolo(),
+                    TipoNotificacaoResponsavel.ATUALIZACAO_CARGA_CANCELAMENTO,
+                    responsavel.getId(),
+                    responsavel.getUsername(),
+                    null,
+                    null,
+                    null,
+                    principal.id(),
+                    principal.userName(),
+                    principal.displayName(),
+                    LocalDateTime.now()
+            ));
+        }
 
         return buscarDetalhes(id);
     }
@@ -693,6 +805,49 @@ public class ChamadoManutencaoService {
         String dataBase = agora.format(DateTimeFormatter.ofPattern("yyyyMMdd"));
         long sequencialDia = chamadoRepository.countChamadosCriadosApos(LocalDate.now().atStartOfDay()) + 1;
         return String.format("MAN-%s-%04d", dataBase, sequencialDia);
+    }
+
+    /**
+     * Valida as restrições de reatribuição de responsável (retorna HTTP 409 via BusinessException):
+     * - Item 1: usuário que já é responsável não pode reatribuir o chamado para si mesmo.
+     * - Item 2: quando o chamado ainda não possui responsável (ABERTO), a auto-atribuição inicial é permitida.
+     * - Item 3: qualquer operador (mesmo terceiro) não pode reatribuir para quem já é o responsável atual,
+     *           evitando regressão silenciosa de EM_ATENDIMENTO -> ATRIBUIDO e histórico/auditoria duplicados.
+     */
+    private void validarReatribuicaoDeResponsavel(
+            ChamadoManutencao chamado,
+            Integer usuarioLogadoId,
+            Integer novoResponsavelId
+    ) {
+        // Chamado ainda sem responsável (estado ABERTO): permite atribuição inicial inclusive para si mesmo (item 2)
+        if (chamado.getResponsavel() == null) {
+            return;
+        }
+
+        // Item 1: auto-reatribuição pelo próprio responsável atual
+        if (chamado.isResponsavelAtual(usuarioLogadoId)
+                && Objects.equals(usuarioLogadoId, novoResponsavelId)) {
+            throw new BusinessException("""
+                    <strong>Operação não permitida:</strong>
+                    Você já é o responsável pelo atual chamado
+                    <strong>(%s)</strong>
+                    e não pode redistribuí-lo para si mesmo.
+                    Selecione outro usuário.
+                    """.formatted(chamado.getProtocolo()).strip()
+            );
+        }
+
+        // Item 3: terceiro operador tentando manter o mesmo responsável já vinculado
+        if (chamado.isResponsavelAtual(novoResponsavelId)) {
+            throw new BusinessException("""
+                    <strong>Operação não permitida:</strong>
+                    Você já é o responsável pelo atual chamado
+                    <strong>(%s)</strong>
+                    e não pode redistribuí-lo para si mesmo.
+                    Selecione outro usuário.
+                    """.formatted(chamado.getProtocolo()).strip()
+            );
+        }
     }
 
     private ChamadoResumoResponseDTO toResumoDTO(ChamadoManutencao c) {
