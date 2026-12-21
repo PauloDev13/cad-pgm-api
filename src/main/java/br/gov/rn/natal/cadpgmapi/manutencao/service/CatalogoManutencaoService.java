@@ -49,7 +49,8 @@ public class CatalogoManutencaoService {
      */
     @Transactional(readOnly = true)
     @Cacheable(value = CacheNames.MANUTENCAO_CATALOGO_PAGINADO,
-            key = "{ #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString() }")
+            key = "{ 'categorias', #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString() }"
+    )
     public Page<CategoriaDemandaResponseDTO> listarCategoriasPaginada(Pageable pageable) {
         return categoriaRepository.findAll(pageable)
                 .map(this::toCategoriaDTO);
@@ -60,7 +61,7 @@ public class CatalogoManutencaoService {
      */
     @Transactional(readOnly = true)
     @Cacheable(value = CacheNames.MANUTENCAO_CATALOGO_PAGINADO,
-            key = "{ #categoriaId, #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString() }"
+            key = "{ 'subcategorias', #categoriaId, #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString() }"
     )
     public Page<SubcategoriaResponseDTO> listarSubcategoriasPaginada(
             Integer categoriaId,
@@ -82,7 +83,7 @@ public class CatalogoManutencaoService {
    */
     @Transactional(readOnly = true)
     @Cacheable(value = CacheNames.MANUTENCAO_CATALOGO_PAGINADO,
-            key = "{ #subcategoriaId, #pageable.pageNumber, #pageable.pageSize }")
+            key = "{ 'tiposServico', #subcategoriaId, #pageable.pageNumber, #pageable.pageSize }")
     public Page<TipoServicoResponseDTO> listarTiposServicosPaginada(
             Integer subcategoriaId,
             Pageable pageable) {
@@ -451,6 +452,7 @@ public class CatalogoManutencaoService {
             return;
         }
 
+
         CatalogoAuditHelper.CascataResumo cascata = aplicarStatusCategoriaComCascata(categoria, ativo);
 
         AuditContextHolder.setFriendlyId(String.valueOf(categoria.getId()));
@@ -458,7 +460,7 @@ public class CatalogoManutencaoService {
                 categoria.getNome(), statusAnterior, ativo, cascata
         ));
 
-        eventPublisher.publishEvent(new EntityChangeEvent(cascata));
+        eventPublisher.publishEvent(new EntityChangeEvent(categoria));
     }
 
     /**
