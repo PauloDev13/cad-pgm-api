@@ -26,6 +26,12 @@ server:
   compression:
     enabled: true
     mime-types: text/html, text/xml, text/plain, application/json, application/xml, text/css, text/javascript, application/javascript
+
+# configuração para o Actuator
+management:
+  endpoint:
+    health:
+      show-details: always
 #logging:
 #  level:
 #    org:

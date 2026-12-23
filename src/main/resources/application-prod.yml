@@ -50,3 +50,14 @@ minio:
 server:
   port: 8080
   address: 0.0.0.0
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when_authorized
+      show-components: when_authorized
+      probes:
+        enabled: true

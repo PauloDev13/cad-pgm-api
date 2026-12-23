@@ -52,7 +52,13 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,caches,metrics
+        include: health,info,metrics,loggers,threaddump,httpexchanges
+  endpoint:
+    health:
+      show-details: always
+      show-components: always
+      probes:
+        enabled: true
 #  compression:
 #    enabled: true
 #    mime-types: text/html, text/xml, text/plain, application/json, application/xml, text/css, text/javascript, application/javascript

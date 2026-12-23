@@ -55,6 +55,15 @@ public class SecurityConfig {
                                 "/swagger-ui/**",
                                 "/swagger-ui.html"
                         ).permitAll()
+                        // Liberar as rotas do Actuator para podermos testar a API
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/actuator/info",
+                                "/actuator/threaddump",
+                                "/actuator/metrics",
+                                "/actuator/metrics/**",
+                                "/actuator/health/**"
+                        ).permitAll()
                         .requestMatchers("/error").permitAll()
                         // O resto da boate inteira: Só entra quem tem pulseira (autenticado)
                         .anyRequest().authenticated()
