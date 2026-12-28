@@ -32,9 +32,11 @@ public class DescricaoCaracteristicaController {
     @Operation(summary = "Lista Características com paginação, filtrando opcionalmente por tipo de bem")
     public ResponseEntity<Page<DescricaoCaracteristicaResponseDTO>> listarPaginado(
             @RequestParam(required = false) Integer tipoMovelId,
+            @RequestParam(required = false) String descricao,
+            @RequestParam(required = false) Boolean ativo,
             @ParameterObject @PageableDefault(sort = "descricao", direction = Sort.Direction.ASC) Pageable pageable
     ) {
-        return ResponseEntity.ok(service.listarPaginadoPorTipo(tipoMovelId, pageable));
+        return ResponseEntity.ok(service.listarComFiltros(tipoMovelId, descricao, ativo, pageable));
     }
 
     @GetMapping("/por-tipo/{tipoMovelId}/ativas")

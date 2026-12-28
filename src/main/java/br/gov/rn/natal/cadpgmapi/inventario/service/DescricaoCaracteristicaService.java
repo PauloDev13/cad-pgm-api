@@ -17,15 +17,27 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
 public class DescricaoCaracteristicaService {
+
+    private static final Map<String, String> ALLOWED_SORT_PROPERTIES = Map.of(
+            "descricao", "descricao",
+            "tipoMovelNome", "tipoMovel.nome",
+            "tipoMovel.nome", "tipoMovel.nome"
+    );
+
+    private static final Sort DEFAULT_SORT = Sort.by(Sort.Direction.ASC, "descricao");
 
     private final DescricaoCaracteristicaRepository repository;
     private final TipoMovelService tipoMovelService;
@@ -45,13 +57,27 @@ public class DescricaoCaracteristicaService {
 
     @Transactional(readOnly = true)
     @Cacheable(value = CacheNames.INVENTARIO_AUXILIARES_PAGINADO,
-            key = "{#tipoMovelId, #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}")
-    public Page<DescricaoCaracteristicaResponseDTO> listarPaginadoPorTipo(Integer tipoMovelId, Pageable pageable) {
+            key = "{'caracteristicas', #tipoMovelId, #descricao != null && !#descricao.isBlank() ? " +
+                    "#descricao.trim().toLowerCase : null, #ativo, #pageable.pageNumber, " +
+                    "#pageable.pageSize, #pageable.sort.toString()}")
+    public Page<DescricaoCaracteristicaResponseDTO> listarComFiltros(
+            Integer tipoMovelId,
+            String descricao,
+            Boolean ativo,
+            Pageable pageable
+    ) {
+
         if (tipoMovelId != null) {
             tipoMovelService.obterEntidadePorId(tipoMovelId);
-            return repository.findByTipoMovelId(tipoMovelId, pageable).map(this::toResponseDTO);
         }
-        return repository.findAll(pageable).map(this::toResponseDTO);
+
+        String descricaoLimpa = (descricao != null && !descricao.isBlank())
+                ? descricao.trim()
+                : null;
+        Pageable safePageable = resolverPageableSeguro(pageable);
+
+        return repository.buscarComFiltros(tipoMovelId, descricaoLimpa, ativo, safePageable)
+                .map(this::toResponseDTO);
     }
 
     @Transactional(readOnly = true)
@@ -147,6 +173,9 @@ public class DescricaoCaracteristicaService {
                 );
     }
 
+    /**
+     * MÉTHODS PRIVADOS
+     */
     private DescricaoCaracteristicaResponseDTO toResponseDTO(DescricaoCaracteristica entity) {
         return new DescricaoCaracteristicaResponseDTO(
                 entity.getId(),
@@ -157,5 +186,45 @@ public class DescricaoCaracteristicaService {
                 entity.getDataCriacao(),
                 entity.getDataAtualizacao()
         );
+    }
+
+    private Pageable resolverPageableSeguro(Pageable pageable) {
+        int page = pageable.isPaged() ? Math.max(pageable.getPageNumber(), 0) : 0;
+        int size = pageable.isPaged() ? pageable.getPageSize() : 10;
+
+        if (size < 1 || size > 100) {
+            size = 10;
+        }
+
+        List<Sort.Order> orders = new ArrayList<>();
+        boolean ordenandoPorTipo = false;
+        boolean ordenandoPorDescricao = false;
+
+        for (Sort.Order order : pageable.getSort()) {
+            String mappedProperty = ALLOWED_SORT_PROPERTIES.get(order.getProperty());
+
+            if (mappedProperty == null) {
+                continue;
+            }
+
+            orders.add(new Sort.Order(order.getDirection(), mappedProperty));
+
+            if ("tipoMovel.nome".equals(mappedProperty)) {
+                ordenandoPorTipo = true;
+            } else if ("descricao".equals(mappedProperty)) {
+                ordenandoPorDescricao = true;
+            }
+        }
+
+        if (orders.isEmpty()) {
+            return PageRequest.of(page, size, DEFAULT_SORT);
+        }
+
+        // Desempate determinístico ao ordenar por Tipo de Bem
+        if (ordenandoPorTipo && !ordenandoPorDescricao) {
+            orders.add(Sort.Order.asc("descricao"));
+        }
+
+        return PageRequest.of(page, size, Sort.by(orders));
     }
 }
