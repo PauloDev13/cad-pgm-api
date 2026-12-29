@@ -86,6 +86,7 @@ public class FeriadoService extends BaseNameGenericService<Feriado, FeriadoReque
 
         Feriado saved = feriadoRepository.save(feriado);
 
+        // Invalida cache de Feriado após commit no toggle status
         eventPublisher.publishEvent(new EntityChangeEvent(saved));
 
         return mapper.toDto(saved);

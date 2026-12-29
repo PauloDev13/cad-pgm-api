@@ -208,6 +208,7 @@ public class ChamadoManutencaoService {
                 principal.displayName()
         ));
 
+        // Invalida cache de Chamado após o commit de criação de um novo chamado
         eventPublisher.publishEvent(new EntityChangeEvent(chamado));
 
         return buscarDetalhes(chamado.getId());
@@ -355,6 +356,7 @@ public class ChamadoManutencaoService {
                 resumoAlteracoes
         ));
 
+        // Invalida cache de Chamado após commit de atualização
         eventPublisher.publishEvent(new EntityChangeEvent(chamado));
 
         return buscarDetalhes(id);
@@ -468,6 +470,7 @@ public class ChamadoManutencaoService {
             ));
         }
 
+        // Invalida cache de Chamado após commit de atribuição de responsável pelo chamado
         eventPublisher.publishEvent(new EntityChangeEvent(chamado));
 
         // Dispara evento tipado somente quando há troca/atribuição real de responsável
@@ -573,6 +576,7 @@ public class ChamadoManutencaoService {
                 obsInicio
         ));
 
+        // Invalida caches de Chamado após commit de inicio de atendimento
         eventPublisher.publishEvent(new EntityChangeEvent(chamado));
 
         return buscarDetalhes(id);
@@ -635,6 +639,7 @@ public class ChamadoManutencaoService {
                 infoEcidade
         ));
 
+        // Invalida caches de Chamado após commit de conclusão de chamado
         eventPublisher.publishEvent(new EntityChangeEvent(chamado));
 
         // Notifica responsável (silencioso) para decrementar o badge ao concluir
@@ -732,6 +737,7 @@ public class ChamadoManutencaoService {
                 dto.motivo().trim()
         ));
 
+        // Invalida caches de Chamado após commit de cancelamento de chamado
         eventPublisher.publishEvent(new EntityChangeEvent(chamado));
 
         // Notifica responsável (silencioso) para decrementar o badge ao cancelar
@@ -777,10 +783,10 @@ public class ChamadoManutencaoService {
     }
 
     /**
-     * Verifica se o usuário possui autoridade 'admin' ou 'admin-daglc'
-     * @param usuario
-     * @return
+     * MÉTODOS PRIVADOS
      */
+
+    // Verifica se o usuário possui autoridade 'admin' ou 'admin-daglc'
     private boolean possuiVisaoIrrrestritaFitla(AuthenticatedUserPrincipal usuario) {
         if(usuario == null || usuario.getAuthorities() == null) return false;
 
@@ -791,6 +797,7 @@ public class ChamadoManutencaoService {
                 .anyMatch(PERFIS_VISAO_IRRESTRITA_FILHA::contains);
     }
 
+    // Validas as permissões do usuário logado para acesso aos recursos
     private void validarPermissao(String authority) {
         AuthenticatedUserPrincipal principal = getUsuarioAutenticado();
         Usuario user = usuarioRepository.getReferenceById(principal.id());
@@ -803,6 +810,7 @@ public class ChamadoManutencaoService {
         }
     }
 
+    // Gera um número único para o registro de protocolo
     private synchronized String gerarProtocoloUnico() {
         LocalDateTime agora = LocalDateTime.now();
         String dataBase = agora.format(DateTimeFormatter.ofPattern("yyyyMMdd"));

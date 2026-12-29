@@ -114,6 +114,8 @@ public class PasswordResetService {
         // 2. Atualiza a senha corretamente
         user.setPassword(passwordEncoder.encode(newPassword.trim()));
         usuarioRepository.save(user);
+
+        // Invalida cache de Chamado após commit reset de senha
         eventPublisher.publishEvent(new EntityChangeEvent(user));
     }
 

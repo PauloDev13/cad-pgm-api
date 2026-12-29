@@ -123,6 +123,7 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
         usuarioRepository.saveAndFlush(existingUsuario);
         entityManager.refresh(existingUsuario);
 
+        // Invalida cache de Usuario após commit de atualização de perfil
         eventPublisher.publishEvent(new EntityChangeEvent(existingUsuario));
 
         // Tira o SNAPSHOT NOVO
@@ -169,6 +170,7 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
         repository.saveAndFlush(existingUsuario);
         entityManager.refresh(existingUsuario);
 
+        // Invalida cache de Usuário após commit de reset de senha do administrador
         eventPublisher.publishEvent(new EntityChangeEvent(existingUsuario));
 
         // Snapshot Novo

@@ -39,7 +39,7 @@ public class SalaService {
 
     @Transactional(readOnly = true)
     @Cacheable(value = CacheNames.MANUTENCAO_SALAS_PAGINADAS,
-            key = "{#nome != null ? #nome.trim().toLowerCase() : '', " +
+            key = "{'sala', #nome != null ? #nome.trim().toLowerCase() : '', " +
                     "#andar, #ativo, #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}")
     public Page<SalaResponseDTO> listarPaginado(
             String nome,
@@ -98,6 +98,7 @@ public class SalaService {
         AuditContextHolder.setFriendlyId(salva.getNumeroIdentificacao());
         AuditContextHolder.setLogDetalhes(SalaAuditHelper.formatarInclusao(salva));
 
+        // Invalida caches de Sala após commit de inserção
         eventPublisher.publishEvent(new EntityChangeEvent(salva));
 
         return toResponseDTO(salva);
@@ -142,6 +143,7 @@ public class SalaService {
         AuditContextHolder.setFriendlyId(salva.getNumeroIdentificacao());
         AuditContextHolder.setLogDetalhes(SalaAuditHelper.formatarAtualizacao(antes, depois));
 
+        // Invalida caches de Sala após commit de atualização
         eventPublisher.publishEvent(new EntityChangeEvent(salva));
 
         return toResponseDTO(salva);
@@ -169,6 +171,7 @@ public class SalaService {
                 SalaAuditHelper.formatarAlteracaoStatus(salva, statusAnterior, ativo)
         );
 
+        // Invalida caches de Sala após commit do toggle de status
         eventPublisher.publishEvent(new EntityChangeEvent(salva));
     }
 
@@ -199,6 +202,7 @@ public class SalaService {
         salaRepository.delete(existente);
         salaRepository.flush();
 
+        // Invalida caches de Categoria após commit de exclusão
         eventPublisher.publishEvent(new EntityChangeEvent(existente));
     }
 
@@ -207,6 +211,10 @@ public class SalaService {
         return salaRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Sala não encontrada para o ID: " + id));
     }
+
+    /**
+     * MÉTODOS PRIVADOS
+     */
 
     private boolean possuiVinculos(Integer salaId) {
         return chamadoManutencaoRepository.existsBySalaId(salaId)

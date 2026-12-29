@@ -178,6 +178,7 @@ public class CatalogoManutencaoService {
         AuditContextHolder.setFriendlyId(String.valueOf(salva.getId()));
         AuditContextHolder.setLogDetalhes(CatalogoAuditHelper.formatarInclusaoCategoria(salva));
 
+        // Invalida caches de Categoria após commit de inserção
         eventPublisher.publishEvent(new EntityChangeEvent(salva));
 
         return toCategoriaDTO(salva);
@@ -222,6 +223,7 @@ public class CatalogoManutencaoService {
         AuditContextHolder.setFriendlyId(String.valueOf(salva.getId()));
         AuditContextHolder.setLogDetalhes(CatalogoAuditHelper.formatarInclusaoSubcategoria(salva));
 
+        // Invalida caches de Subcategoria após commit inserção
         eventPublisher.publishEvent(new EntityChangeEvent(salva));
 
         return toSubcategoriaDTO(salva);
@@ -267,6 +269,7 @@ public class CatalogoManutencaoService {
         AuditContextHolder.setFriendlyId(String.valueOf(salvo.getId()));
         AuditContextHolder.setLogDetalhes(CatalogoAuditHelper.formatarInclusaoTipoServico(salvo));
 
+        // Invalida caches de TipoServico após commit de inserção
         eventPublisher.publishEvent(new EntityChangeEvent(salvo));
 
         return toTipoDTO(salvo);
@@ -312,6 +315,7 @@ public class CatalogoManutencaoService {
                 CatalogoAuditHelper.formatarAtualizacaoCategoria(antes, depois, cascata)
         );
 
+        // Invalida caches de Categoria após commit de atualização
         eventPublisher.publishEvent(new EntityChangeEvent(cat));
 
         return toCategoriaDTO(cat);
@@ -372,6 +376,7 @@ public class CatalogoManutencaoService {
         AuditContextHolder.setFriendlyId(String.valueOf(salva.getId()));
         AuditContextHolder.setLogDetalhes(CatalogoAuditHelper.formatarAtualizacaoSubcategoria(antes, depois));
 
+        // Invalida caches de Subcategoria após commit atualização
         eventPublisher.publishEvent(new EntityChangeEvent(salva));
 
         return toSubcategoriaDTO(salva);
@@ -425,6 +430,7 @@ public class CatalogoManutencaoService {
         AuditContextHolder.setFriendlyId(String.valueOf(salvo.getId()));
         AuditContextHolder.setLogDetalhes(CatalogoAuditHelper.formatarAtualizacaoTipoServico(antes, depois));
 
+        // Invalida cache de TipoServico após commit de atualização
         eventPublisher.publishEvent(new EntityChangeEvent(salvo));
 
         return toTipoDTO(salvo);
@@ -462,6 +468,7 @@ public class CatalogoManutencaoService {
                 categoria.getNome(), statusAnterior, ativo, cascata
         ));
 
+        // Invalida caches de Categoria após commit do toggle de status
         eventPublisher.publishEvent(new EntityChangeEvent(categoria));
     }
 
@@ -523,6 +530,7 @@ public class CatalogoManutencaoService {
                 sub.getNome(), statusAnterior, ativo, tiposAfetados
         ));
 
+        // Invalida caches de Subcategoria após commit do toggle de status
         eventPublisher.publishEvent(new EntityChangeEvent(sub));
     }
 
@@ -559,12 +567,15 @@ public class CatalogoManutencaoService {
                 tipo.getNome(), statusAnterior, ativo
         ));
 
+        // Invalida caches de TipoServico após commit do toggle de status
         eventPublisher.publishEvent(new EntityChangeEvent(tipo));
     }
 
     /**
-     * Mapeia a entidade Categoria o Record CategoriaDemandaResponseDTO
+     * MÉTODOS PRIVADOS
      */
+
+    // Mapeia a entidade Categoria o Record CategoriaDemandaResponseDTO
     private CategoriaDemandaResponseDTO toCategoriaDTO(CategoriaDemanda cat) {
         return new CategoriaDemandaResponseDTO(
                 cat.getId(),

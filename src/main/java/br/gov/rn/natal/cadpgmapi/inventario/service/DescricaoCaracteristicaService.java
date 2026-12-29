@@ -107,6 +107,7 @@ public class DescricaoCaracteristicaService {
         AuditContextHolder.setFriendlyId(String.valueOf(salva.getId()));
         AuditContextHolder.setLogDetalhes(InventarioAuditHelper.formatarInclusaoCaracteristica(salva));
 
+        // Invalida caches de CaracteristicaMovel após commit da inserção
         eventPublisher.publishEvent(new EntityChangeEvent(salva));
 
         return toResponseDTO(salva);
@@ -124,10 +125,10 @@ public class DescricaoCaracteristicaService {
                     "' cadastrada para este Tipo de Bem.");
         }
 
-        // 1. Captura estado anterior (incluindo nome do TipoMovel ainda carregado na sessão)
+        // Captura estado anterior (incluindo nome do TipoMovel ainda carregado na sessão)
         InventarioAuditHelper.CaracteristicaSnapshot antes = InventarioAuditHelper.CaracteristicaSnapshot.from(existente);
 
-        // 2. Aplica alterações
+        // Aplica alterações
         existente.setTipoMovel(tipo);
         existente.setDescricao(descNormalizada);
         if (dto.ativo() != null) {
@@ -136,11 +137,12 @@ public class DescricaoCaracteristicaService {
 
         DescricaoCaracteristica salva = repository.save(existente);
 
-        // 3. Captura estado posterior e registra diff na auditoria
+        // Captura estado posterior e registra diff na auditoria
         InventarioAuditHelper.CaracteristicaSnapshot depois = InventarioAuditHelper.CaracteristicaSnapshot.from(salva);
         AuditContextHolder.setFriendlyId(String.valueOf(salva.getId()));
         AuditContextHolder.setLogDetalhes(InventarioAuditHelper.formatarAtualizacaoCaracteristica(antes, depois));
 
+        // Invalida caches de CaracteristicaMovel após commit da atualização
         eventPublisher.publishEvent(new EntityChangeEvent(salva));
 
         return toResponseDTO(salva);
@@ -162,6 +164,7 @@ public class DescricaoCaracteristicaService {
         AuditContextHolder.setFriendlyId(String.valueOf(salva.getId()));
         AuditContextHolder.setLogDetalhes(InventarioAuditHelper.formatarAtualizacaoCaracteristica(antes, depois));
 
+        // Invalida caches de TipoMovel após commit do toggle de status
         eventPublisher.publishEvent(new EntityChangeEvent(salva));
     }
 
@@ -188,6 +191,7 @@ public class DescricaoCaracteristicaService {
         );
     }
 
+    // Não permite mais de 100 registro por paginação
     private Pageable resolverPageableSeguro(Pageable pageable) {
         int page = pageable.isPaged() ? Math.max(pageable.getPageNumber(), 0) : 0;
         int size = pageable.isPaged() ? pageable.getPageSize() : 10;

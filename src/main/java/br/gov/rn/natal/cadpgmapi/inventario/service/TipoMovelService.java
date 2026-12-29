@@ -11,8 +11,10 @@ import br.gov.rn.natal.cadpgmapi.inventario.domain.entity.TipoMovel;
 import br.gov.rn.natal.cadpgmapi.inventario.dto.request.TipoMovelRequestDTO;
 import br.gov.rn.natal.cadpgmapi.inventario.dto.response.TipoMovelResponseDTO;
 import br.gov.rn.natal.cadpgmapi.inventario.repository.TipoMovelRepository;
+import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -25,14 +27,16 @@ import java.util.List;
 public class TipoMovelService {
 
     private final TipoMovelRepository tipoMovelRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional(readOnly = true)
     @Cacheable(value = CacheNames.INVENTARIO_AUXILIARES_PAGINADO,
-            key = "{#termo, #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}")
+            key = "{'tipoMovel', #termo, #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}")
     public Page<TipoMovelResponseDTO> listarPaginado(String termo, Pageable pageable) {
         Page<TipoMovel> pagina = (termo != null && !termo.isBlank())
                 ? tipoMovelRepository.findByNomeContainingIgnoreCase(termo.trim(), pageable)
                 : tipoMovelRepository.findAll(pageable);
+
         return pagina.map(this::toResponseDTO);
     }
 
@@ -70,6 +74,9 @@ public class TipoMovelService {
         AuditContextHolder.setFriendlyId(String.valueOf(salvo.getId()));
         AuditContextHolder.setLogDetalhes(InventarioAuditHelper.formatarInclusaoTipoMovel(salvo));
 
+        // Invalida caches de TipoMovel após commit da inserção
+        eventPublisher.publishEvent(new EntityChangeEvent(salvo));
+
         return toResponseDTO(salvo);
     }
 
@@ -83,10 +90,10 @@ public class TipoMovelService {
             throw new BusinessException("Já existe outro Tipo de Bem cadastrado com o nome '" + nomeNormalizado + "'.");
         }
 
-        // 1. Captura estado anterior antes das mutações
+        // Captura estado anterior antes das mutações
         InventarioAuditHelper.TipoMovelSnapshot antes = InventarioAuditHelper.TipoMovelSnapshot.from(existente);
 
-        // 2. Aplica alterações
+        // Aplica alterações
         existente.setNome(nomeNormalizado);
         existente.setDescricao(dto.descricao() != null ? dto.descricao().trim() : null);
         if (dto.ativo() != null) {
@@ -95,10 +102,13 @@ public class TipoMovelService {
 
         TipoMovel salvo = tipoMovelRepository.save(existente);
 
-        // 3. Captura estado posterior e registra diff na auditoria
+        // Captura estado posterior e registra diff na auditoria
         InventarioAuditHelper.TipoMovelSnapshot depois = InventarioAuditHelper.TipoMovelSnapshot.from(salvo);
         AuditContextHolder.setFriendlyId(String.valueOf(salvo.getId()));
         AuditContextHolder.setLogDetalhes(InventarioAuditHelper.formatarAtualizacaoTipoMovel(antes, depois));
+
+        // Invalida caches de TipoMovel após commit da atualização
+        eventPublisher.publishEvent(new EntityChangeEvent(salvo));
 
         return toResponseDTO(salvo);
     }
@@ -114,6 +124,9 @@ public class TipoMovelService {
         InventarioAuditHelper.TipoMovelSnapshot depois = InventarioAuditHelper.TipoMovelSnapshot.from(salvo);
         AuditContextHolder.setFriendlyId(String.valueOf(salvo.getId()));
         AuditContextHolder.setLogDetalhes(InventarioAuditHelper.formatarAtualizacaoTipoMovel(antes, depois));
+
+        // Invalida caches de TipoMovel após commit do toggle de status
+        eventPublisher.publishEvent(new EntityChangeEvent(salvo));
     }
 
     @Transactional(readOnly = true)
@@ -122,6 +135,9 @@ public class TipoMovelService {
                 .orElseThrow(() -> new ResourceNotFoundException("Tipo de Bem não encontrado para o ID: " + id));
     }
 
+    /**
+     * MÉTODOS PRIVADOS
+     */
     private TipoMovelResponseDTO toResponseDTO(TipoMovel entity) {
         return new TipoMovelResponseDTO(
                 entity.getId(),

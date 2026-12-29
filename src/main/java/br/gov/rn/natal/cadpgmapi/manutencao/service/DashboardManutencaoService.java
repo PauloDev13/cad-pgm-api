@@ -25,7 +25,9 @@ public class DashboardManutencaoService {
     @Transactional(readOnly = true)
     @Cacheable(
             value = CacheNames.MANUTENCAO_DASHBOARD,
-            key = "{#inicioFiltro != null ? #inicioFiltro.toString() : T(java.time.LocalDate).now().minusMonths(1).toString(), " +
+            key = "{'dashboard', #inicioFiltro != null ? " +
+                    "#inicioFiltro.toString() : " +
+                    "T(java.time.LocalDate).now().minusMonths(1).toString(), " +
                     "#fimFiltro != null ? #fimFiltro.toString() : 'hoje:' + T(java.time.LocalDate).now().toString()}"
     )
     public DashboardManutencaoResponseDTO gerarDashboard(LocalDate inicioFiltro, LocalDate fimFiltro) {

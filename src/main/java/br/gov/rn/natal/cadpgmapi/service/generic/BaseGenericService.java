@@ -67,8 +67,9 @@ public abstract class BaseGenericService<E, Req, Res, ID> {
 
         afterSave(entity, dto);
 
-        // Avisa que houve mudança!
+        // // Invalida cache após commit de inserção
         eventPublisher.publishEvent(new EntityChangeEvent(entity));
+
         return mapper.toDto(entity);
     }
 
@@ -137,7 +138,7 @@ public abstract class BaseGenericService<E, Req, Res, ID> {
             }
         }
 
-        // Avisa que houve mudança!
+        // Invalida cache após commit de atualização
         eventPublisher.publishEvent(new EntityChangeEvent(existingEntity));
 
         // O retorno já virá "hidratado" se o filho usou o entityManager.refresh no afterSave
@@ -169,7 +170,7 @@ public abstract class BaseGenericService<E, Req, Res, ID> {
         // 5. Gancho DEPOIS de excluir (Limpar caches, disparar emails, etc.)
         afterDelete(existingEntity);
 
-        // Avisa que houve mudança!
+        // Invalida cache após commit de exclusão
         eventPublisher.publishEvent(new EntityChangeEvent(existingEntity));
     }
 

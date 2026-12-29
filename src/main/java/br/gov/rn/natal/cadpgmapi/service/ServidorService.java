@@ -449,6 +449,7 @@ public class ServidorService extends BaseGenericService<
             AuditContextHolder.setLogDetalhes("READMISSÃO: Nenhuma alteração de dados detectada.");
         }
 
+        // Invalida cache de Servidor após commit de evento de reativação de servidor
         this.eventPublisher.publishEvent(new EntityChangeEvent(servidor));
 
         return newSnapshot;
@@ -490,6 +491,7 @@ public class ServidorService extends BaseGenericService<
         servidor.setPhotoPath(photoObjectName);
         servidorRepository.save(servidor);
 
+        // Invalida cache de Chamado após commit upload de foto do servidor
         this.eventPublisher.publishEvent(new EntityChangeEvent(servidor));
     }
 

@@ -95,6 +95,7 @@ public class AuthService {
         user.setForcePasswordChange(false); // Libera o acesso normal
         usuarioRepository.save(user);
 
+        // Invalida cache de Usuario após commit de alteração de senha
         eventPublisher.publishEvent(new EntityChangeEvent(user));
     }
 
