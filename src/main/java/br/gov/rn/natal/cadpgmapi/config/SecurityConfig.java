@@ -1,6 +1,8 @@
 package br.gov.rn.natal.cadpgmapi.config;
 
 import br.gov.rn.natal.cadpgmapi.security.SecurityFilter;
+import br.gov.rn.natal.cadpgmapi.security.SecurityRoles;
+import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
@@ -42,6 +44,15 @@ public class SecurityConfig {
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
                 .authorizeHttpRequests(authorize -> authorize
+                        /**
+                         * Permite despachos internos do container Servlet para requisições assíncronas
+                         * (ex.: SseEmitter em /api/notifications/stream) e encaminhamentos de erro (/error).
+                         * Toda requisição HTTP externa chega como DispatcherType.REQUEST e passa integralmente
+                         * pela autenticação JWT e regras RBAC abaixo.
+                         */
+                        .dispatcherTypeMatchers(
+                                DispatcherType.ASYNC,
+                                DispatcherType.ERROR).permitAll()
                         // A porta de entrada: Qualquer um pode tentar fazer login (POST)
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/auth/login",
@@ -55,17 +66,16 @@ public class SecurityConfig {
                                 "/swagger-ui/**",
                                 "/swagger-ui.html"
                         ).permitAll()
-                        // Liberar as rotas do Actuator para podermos testar a API
+                        // Liberar algumas rotas do Actuator para podermos testar a API
                         .requestMatchers(
                                 HttpMethod.GET,
-                                "/actuator/info",
-                                "/actuator/threaddump",
-                                "/actuator/metrics",
-                                "/actuator/metrics/**",
-                                "/actuator/health/**"
+                                "/actuator/health",
+                                "/actuator/health/liveness",
+                                "/actuator/health/readiness"
                         ).permitAll()
+                        .requestMatchers("/actuator/**").hasAuthority(SecurityRoles.ADMIN)
                         .requestMatchers("/error").permitAll()
-                        // O resto da boate inteira: Só entra quem tem pulseira (autenticado)
+                        // O restante das requisições só passam se o usuário estiver autenticado
                         .anyRequest().authenticated()
                 )
                 // Libera para que a classe EtagConfig gerencie o cache
@@ -95,6 +105,7 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
+    // Desabilita o CORS para as URLs do frontend autorizadas
     @Value("${app.frontend.urls}")
     private List<String> frontendUrls;
 

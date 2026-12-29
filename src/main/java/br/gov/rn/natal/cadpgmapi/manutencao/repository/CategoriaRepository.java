@@ -8,7 +8,7 @@ import java.util.List;
 
 @Repository
 public interface CategoriaRepository extends JpaRepository<CategoriaDemanda, Integer> {
-    List<CategoriaDemanda> findAllByOrderByOrdemExibicaoAscNomeAsc();
+    List<CategoriaDemanda> findByAtivoTrueOrderByOrdemExibicaoAscNomeAsc();
     boolean existsByNomeIgnoreCase(String nome);
     boolean existsByNomeIgnoreCaseAndIdNot(String nome, Integer id);
 }

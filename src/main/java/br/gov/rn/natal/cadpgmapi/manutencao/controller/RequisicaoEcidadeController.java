@@ -3,6 +3,7 @@ package br.gov.rn.natal.cadpgmapi.manutencao.controller;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.request.RequisicoesEcidadeRequestDTO;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.RequisicaoEcidadeResponseDTO;
 import br.gov.rn.natal.cadpgmapi.manutencao.service.RequisicaoEcidadeService;
+import br.gov.rn.natal.cadpgmapi.security.SecurityRoles;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -21,13 +22,13 @@ import java.util.List;
 public class RequisicaoEcidadeController {
     private final RequisicaoEcidadeService requisicaoService;
     @GetMapping
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize(SecurityRoles.IS_AUTHENTICATED)
     @Operation(summary = "Lista as requisições do e-Cidade vinculadas a um chamado específico")
     public ResponseEntity<List<RequisicaoEcidadeResponseDTO>> listarPorChamado(@PathVariable Integer chamadoId) {
         return ResponseEntity.ok(requisicaoService.listarPorChamado(chamadoId));
     }
     @PostMapping
-    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc') or hasAllAuthorities('almoxarifado', 'tramitador')")
+    @PreAuthorize(SecurityRoles.HAS_GESTAO_MANUTENCAO)
     @Operation(summary = "Adiciona múltiplos números de requisição e-Cidade ao chamado")
     public ResponseEntity<List<RequisicaoEcidadeResponseDTO>> adicionarRequisicoes(
             @PathVariable Integer chamadoId,

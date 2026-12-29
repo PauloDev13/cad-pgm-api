@@ -38,14 +38,16 @@ public class DocumentoStorageService {
     // e as assinaturas públicas ficam limpas e coerentes com o restante do projeto.
     public void upload(MultipartFile file, String path) throws IOException {
         try {
-            minioClient.putObject(
-                    PutObjectArgs.builder()
-                            .bucket(minioConfig.getBucketName())
-                            .object(path)
-                            .stream(file.getInputStream(), file.getSize(), -1L)
-                            .contentType(file.getContentType())
-                            .build()
-            );
+            try (InputStream inputStream = file.getInputStream()) {
+                minioClient.putObject(
+                        PutObjectArgs.builder()
+                                .bucket(minioConfig.getBucketName())
+                                .object(path)
+                                .stream(file.getInputStream(), file.getSize(), -1L)
+                                .contentType(file.getContentType())
+                                .build()
+                );
+            }
         } catch (Exception e) {
             throw new IOException("Falha ao gravar o arquivo no MinIO: " + path, e);
         }

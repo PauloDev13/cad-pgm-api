@@ -74,7 +74,7 @@ public class TipoMovelService {
     }
 
     @Transactional
-    @Auditable(action = AuditAction.INSERT, entity = "Tipo de Móvel")
+    @Auditable(action = AuditAction.UPDATE, entity = "Tipo de Móvel")
     public TipoMovelResponseDTO atualizar(Integer id, TipoMovelRequestDTO dto) {
         TipoMovel existente = obterEntidadePorId(id);
         String nomeNormalizado = dto.nome().trim();

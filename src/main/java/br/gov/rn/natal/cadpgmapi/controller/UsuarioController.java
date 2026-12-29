@@ -7,6 +7,7 @@ import br.gov.rn.natal.cadpgmapi.dto.response.ServidorComboDTO;
 import br.gov.rn.natal.cadpgmapi.dto.response.UsuarioResponseDTO;
 import br.gov.rn.natal.cadpgmapi.dto.update.UsuarioUpdateDTO;
 import br.gov.rn.natal.cadpgmapi.entity.Usuario;
+import br.gov.rn.natal.cadpgmapi.security.SecurityRoles;
 import br.gov.rn.natal.cadpgmapi.service.UsuarioService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -17,6 +18,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -24,6 +26,9 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/usuarios")
 @Tag(name = "Usuários", description = "API de gestão de Usuários do sistema")
+// Restringe todas as rotas de Usuários (próprias e herdadas de BaseController, incluindo
+// POST/PUT/DELETE/GET/select) exclusivamente a ADMIN
+@PreAuthorize(SecurityRoles.HAS_ADMIN)
 public class UsuarioController extends BaseController<Usuario, UsuarioRequestDTO, UsuarioResponseDTO, Integer> {
     private final UsuarioService usuarioService;
 
@@ -62,6 +67,8 @@ public class UsuarioController extends BaseController<Usuario, UsuarioRequestDTO
     }
 
     @PostMapping("/{id}/reset-password")
+    // Declaração explícita no endpoint crítico de reset de senha administrativa
+    @PreAuthorize(SecurityRoles.HAS_ADMIN)
     @Operation(summary = "Admin: Resetar senha de um usuário",
             description = "Gera uma senha aleatória e força troca no próximo login."
     )
@@ -70,6 +77,8 @@ public class UsuarioController extends BaseController<Usuario, UsuarioRequestDTO
     }
 
     @PatchMapping("/{id}")
+    // Declaração explícita no endpoint de atualização de perfil/permissões
+    @PreAuthorize(SecurityRoles.HAS_ADMIN)
     @Operation(summary = "Atualizar Perfil do Usuário",
             description = "Atualiza os dados cadastrais do usuário sem modificar a senha.")
     public ResponseEntity<UsuarioResponseDTO> updateProfile(

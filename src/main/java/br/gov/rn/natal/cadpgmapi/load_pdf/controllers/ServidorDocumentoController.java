@@ -4,11 +4,18 @@ import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
 import br.gov.rn.natal.cadpgmapi.load_pdf.dtos.DocumentoResponseDTO;
 import br.gov.rn.natal.cadpgmapi.load_pdf.services.DocumentoOrquestradorService;
 import br.gov.rn.natal.cadpgmapi.load_pdf.services.ServidorDocumentoService;
+import br.gov.rn.natal.cadpgmapi.security.SecurityRoles;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,6 +32,9 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/servidores")
 @Tag(name = "Documentos", description = "API de Gestão de Arquivos PDF")
+// Documentos pessoais de RH (LGPD) restritos a ADMIN e RH; @Validated habilita validação declarativa de elementos em List<Integer>
+@Validated
+@PreAuthorize(SecurityRoles.HAS_ADMIN_OR_RH)
 public class ServidorDocumentoController {
 
     private final ServidorDocumentoService documentoService;
@@ -39,7 +49,7 @@ public class ServidorDocumentoController {
     }
 
     /**
-     * 1. UPLOAD: Anexar um novo documento PDF ao servidor
+     * UPLOAD: Anexar um novo documento PDF ao servidor
      * POST /api/v1/servidores/{servidorId}/documents
      */
     @PostMapping(value = "/{servidorId}/documents",
@@ -62,7 +72,7 @@ public class ServidorDocumentoController {
     }
 
     /**
-     * 2. LISTAGEM: Retorna os metadados (DTO) de todos os PDFs de um servidor
+     * LISTAGEM: Retorna os metadados (DTO) de todos os PDFs de um servidor
      * GET /api/v1/servidores/{servidorId}/documents
      */
     @GetMapping("/{servidorId}/documents")
@@ -76,7 +86,7 @@ public class ServidorDocumentoController {
     }
 
     /**
-     * 3. VISUALIZAÇÃO: Retorna o link seguro (Presigned URL) do MinIO para abrir o PDF
+     * VISUALIZAÇÃO: Retorna o link seguro (Presigned URL) do MinIO para abrir o PDF
      * GET /api/v1/servidores/documents/{documentId}/link
      */
     @GetMapping("/documents/{documentId}/link")
@@ -89,7 +99,7 @@ public class ServidorDocumentoController {
     }
 
     /**
-     * 4. EXCLUSÃO DE UM ARQUIVO POR VEZ: Apaga o registro do banco e o arquivo do MinIO
+     * EXCLUSÃO DE UM ARQUIVO POR VEZ: Apaga o registro do banco e o arquivo do MinIO
      * DELETE /api/v1/servidores/documents/{documentId}
      */
     @DeleteMapping("/documents/{documentId}")
@@ -103,13 +113,21 @@ public class ServidorDocumentoController {
     }
 
     /**
-     * 5. EXCLUSÃO EM LOTE: Apaga os registros e os arquivos do MinIO
+     * EXCLUSÃO EM LOTE: Apaga os registros e os arquivos do MinIO
      * DELETE /api/v1/servidores/documents/batch
      */
     @DeleteMapping("/documents/batch")
     @Operation(summary = "Remove lote com um ou mais arquivos PDF vinculados ao Servidor",
             description = "Remove lote com um ou mais arquivos PDF")
-    public ResponseEntity<Void> deleteDocumentsInBatch(@RequestBody List<Integer> documentsIds) {
+    // Validação real da lista e de cada ID (evita lista vazia, nulos ou IDs negativos/zero;
+    // ConstraintViolationException -> HTTP 400)
+    public ResponseEntity<Void> deleteDocumentsInBatch(
+            @Valid
+            @RequestBody
+            @NotEmpty(message = "Nenhum documento foi selecionado para exclusão.")
+            List<@NotNull(message = "ID do documento não pode ser nulo.")
+                @Positive(message = "ID do documento deve ser um número positivo.") Integer> documentsIds
+    ) {
 
         if (documentsIds == null || documentsIds.isEmpty()) {
             throw new BusinessException("Nenhum documento foi selecionado para exclusão.");

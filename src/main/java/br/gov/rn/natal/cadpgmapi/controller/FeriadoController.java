@@ -5,11 +5,13 @@ import br.gov.rn.natal.cadpgmapi.dto.request.FeriadoRequestDTO;
 import br.gov.rn.natal.cadpgmapi.dto.response.FeriadoResponseDTO;
 import br.gov.rn.natal.cadpgmapi.dto.update.FeriadoStatusPatchDTO;
 import br.gov.rn.natal.cadpgmapi.entity.Feriado;
+import br.gov.rn.natal.cadpgmapi.security.SecurityRoles;
 import br.gov.rn.natal.cadpgmapi.service.FeriadoService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -17,6 +19,8 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/feriados")
 @Tag(name = "Feriados", description = "API de gestão de feriados e pontos facultativos para a Folha de Ponto")
+// Gestão (CRUD, status e pesquisa paginada) de feriados restrita a ADMIN e RH
+@PreAuthorize(SecurityRoles.HAS_ADMIN_OR_RH)
 public class FeriadoController extends BaseNameController<Feriado, FeriadoRequestDTO, FeriadoResponseDTO, Integer> {
     private final FeriadoService feriadoService;
 
@@ -35,7 +39,16 @@ public class FeriadoController extends BaseNameController<Feriado, FeriadoReques
         return "data";
     }
 
+    // Leitura pública de feriados ativos/select liberada para qualquer usuário autenticado (sem PII)
+    @Override
+    @GetMapping("/select")
+    @PreAuthorize(SecurityRoles.IS_AUTHENTICATED)
+    public List<FeriadoResponseDTO> findAllSelect() {
+        return super.findAllSelect();
+    }
+
     @GetMapping("/ativos")
+    @PreAuthorize(SecurityRoles.IS_AUTHENTICATED)
     @Operation(
             summary = "Buscar feriados ativos para a folha de ponto",
             description = "Retorna feriados com ativo=true, opcionalmente filtrados por mês"

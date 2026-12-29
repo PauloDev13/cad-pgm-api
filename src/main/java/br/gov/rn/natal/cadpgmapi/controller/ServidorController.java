@@ -6,12 +6,14 @@ import br.gov.rn.natal.cadpgmapi.dto.response.*;
 import br.gov.rn.natal.cadpgmapi.entity.Servidor;
 import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
 import br.gov.rn.natal.cadpgmapi.load_pdf.services.DocumentoStorageService;
+import br.gov.rn.natal.cadpgmapi.security.SecurityRoles;
 import br.gov.rn.natal.cadpgmapi.service.ServidorService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import org.springdoc.core.annotations.ParameterObject;
@@ -24,6 +26,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -42,15 +45,14 @@ import java.util.concurrent.TimeUnit;
 @RestController
 @RequestMapping("/api/v1/servidores")
 @Tag(name = "Servidores", description = "API de Gestão de Servidores")
+// Restringe gestão, dados pessoais (PII/LGPD) e relatórios de Servidores a ADMIN e RH
+@PreAuthorize(SecurityRoles.HAS_ADMIN_OR_RH)
 public class ServidorController extends BaseController<
         Servidor, ServidorRequestDTO, ServidorResponseDTO, Integer> {
 
     private final ServidorService service;
     private final DocumentoStorageService storageService;
 
-    // DEFICIÊNCIA CORRIGIDA (b4.15/b5.3): o construtor recebia o ServidorService DUAS VEZES
-    // (campos 'service' e 'servidorService' apontando para a MESMA instância), o que confundia
-    // a leitura. Agora há apenas uma referência única.
     public ServidorController(
             ServidorService service,
             DocumentoStorageService storageService) {
@@ -222,12 +224,14 @@ public class ServidorController extends BaseController<
             description = "Inverte o fluxo do 'Soft Delete'")
     public ResponseEntity<ServidorResponseDTO> reactivate(
             @PathVariable Integer id,
-            @RequestBody ServidorRequestDTO dto) {
+            @Valid @RequestBody ServidorRequestDTO dto) {
         return ResponseEntity.ok(service.reactivate(id, dto));
     }
 
     // Busca a foto do Servidor ATIVO OU DESLIGADO
     @GetMapping(value = "/{servidorId}/photo")
+    // Libera foto de avatar para qualquer usuário autenticado
+    @PreAuthorize(SecurityRoles.IS_AUTHENTICATED)
     @Operation(summary = "Busca a foto de perfil do Servidor ativo ou desligado",
             description = "Exibe a foto do Servidor ativo ou desligado no formulário de cadastro")
     public ResponseEntity<InputStreamResource> exibirFotoPerfil(

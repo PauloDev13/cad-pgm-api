@@ -40,7 +40,10 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class ChamadoManutencaoService {
-    private static final Set<String> PERFIS_VISAO_IRRESTRITA_FILHA = Set.of("admin", "admin-daglc");
+    private static final Set<String> PERFIS_VISAO_IRRESTRITA_FILHA = Set.of(
+            SecurityRoles.ADMIN,
+            SecurityRoles.ADMIN_DAGLC
+    );
 
     private final ChamadoManutencaoRepository chamadoRepository;
     private final HistoricoChamadoRepository historicoRepository;
@@ -262,7 +265,7 @@ public class ChamadoManutencaoService {
         if (chamado.getEstado().isFinalizado()) {
             throw new BusinessException("""
                     Não é possível alterar dados administrativos de
-                    um chamado que já se encontra
+                    um chamado que já se encontra %s
                     """.formatted(chamado.getEstado().getRotulo()).strip()
             );
         }

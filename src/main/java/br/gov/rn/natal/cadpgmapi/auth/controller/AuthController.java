@@ -19,6 +19,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Objects;
+
 @RestController
 @RequestMapping("/api/v1/auth")
 @RequiredArgsConstructor
@@ -48,7 +50,7 @@ public class AuthController {
     public ResponseEntity<Void> registrarLogout() {
         // Como o usuário precisa mandar o Token JWT para acessar esta rota,
         // o Spring Security já sabe quem ele é!
-        String username = SecurityContextHolder.getContext().getAuthentication().getName();
+        String username = Objects.requireNonNull(SecurityContextHolder.getContext().getAuthentication()).getName();
 
         AuditContextHolder.setEntityName("Autenticação");
         AuditContextHolder.setFriendlyId(username);
@@ -58,14 +60,6 @@ public class AuthController {
         // A responsabilidade de invalidar a credencial continua sendo do Frontend (apagar o token).
         return ResponseEntity.status(HttpStatus.OK).build();
     }
-
-//    @PostMapping("/register")
-//    @Operation(summary = "Auto-cadastro de usuário", description = "Endpoint público para novos usuários se cadastrarem.")
-//    public ResponseEntity<UsuarioRegisterResponseDTO> registrar(@Valid @RequestBody UsuarioRegisterRequestDTO dto) {
-//
-//        return ResponseEntity.status(HttpStatus.CREATED)
-//                .body(usuarioService.registerNewUserPublic(dto));
-//    }
 
     @PostMapping("/forgot-password")
     @Operation(summary = "Solicitar recuperação de senha",

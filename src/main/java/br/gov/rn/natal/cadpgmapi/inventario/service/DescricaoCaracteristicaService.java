@@ -58,7 +58,7 @@ public class DescricaoCaracteristicaService {
     @Transactional(readOnly = true)
     @Cacheable(value = CacheNames.INVENTARIO_AUXILIARES_PAGINADO,
             key = "{'caracteristicas', #tipoMovelId, #descricao != null && !#descricao.isBlank() ? " +
-                    "#descricao.trim().toLowerCase : null, #ativo, #pageable.pageNumber, " +
+                    "#descricao.trim().toLowerCase() : null, #ativo, #pageable.pageNumber, " +
                     "#pageable.pageSize, #pageable.sort.toString()}")
     public Page<DescricaoCaracteristicaResponseDTO> listarComFiltros(
             Integer tipoMovelId,

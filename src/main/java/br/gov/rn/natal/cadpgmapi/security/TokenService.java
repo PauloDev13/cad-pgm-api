@@ -38,13 +38,7 @@ public class TokenService {
     private volatile Algorithm cachedAlgorithm;
 
     /**
-     * DEFICIÊNCIA CORRIGIDA (JWT com segredo curto):
-     * O segredo do .env de desenvolvimento ("P@uloP@tN@nda131105") tem 20 caracteres = 160 bits.
-     * O Algorithm.HMAC256(secret) da biblioteca auth0 exige uma chave de NO MÍNIMO 256 bits e
-     * lançava IllegalArgumentException (o login estourava em 500). Para não depender do tamanho
-     * da env var, derivamos uma chave SEMPRE de 256 bits através do SHA-256 do segredo configurado.
-     * Observação: como as chaves derivadas são estáveis, o comportamento do HMAC continua igual
-     * para quem já usa um segredo longo — mantendo a compatibilidade.
+     *  Valida que o segredo JWT configurado possua entropia mínima de 256 bits (32 bytes).
      */
     private Algorithm getHmacAlgorithm() {
         Algorithm algorithm = cachedAlgorithm;
@@ -89,10 +83,13 @@ public class TokenService {
                     .withExpiresAt(generateExpirationDate());
             // 2. Anexa a claim servidorId apenas se o usuário possuir vínculo funcional com Servidor
             Integer servidorId = usuario.getServidorId();
+
             if (servidorId != null) {
                 builder.withClaim("servidorId", servidorId);
             }
+
             return builder.sign(algorithm);
+
         } catch (JWTCreationException exception) {
             throw new RuntimeException("Erro ao gerar token JWT", exception);
         }

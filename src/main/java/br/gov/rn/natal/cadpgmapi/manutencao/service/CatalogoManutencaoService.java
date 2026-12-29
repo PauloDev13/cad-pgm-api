@@ -83,7 +83,9 @@ public class CatalogoManutencaoService {
    */
     @Transactional(readOnly = true)
     @Cacheable(value = CacheNames.MANUTENCAO_CATALOGO_PAGINADO,
-            key = "{ 'tiposServico', #subcategoriaId, #pageable.pageNumber, #pageable.pageSize }")
+            key = "{ 'tiposServico', #subcategoriaId, #pageable.pageNumber, " +
+                    "#pageable.pageSize, #pageable.sort.toString() }"
+    )
     public Page<TipoServicoResponseDTO> listarTiposServicosPaginada(
             Integer subcategoriaId,
             Pageable pageable) {
@@ -108,7 +110,7 @@ public class CatalogoManutencaoService {
     @Transactional(readOnly = true)
     @Cacheable(CacheNames.MANUTENCAO_CATEGORIAS_ATIVAS)
     public List<CategoriaDemandaResponseDTO> listarCategoriasAtivas() {
-        return categoriaRepository.findAllByOrderByOrdemExibicaoAscNomeAsc()
+        return categoriaRepository.findByAtivoTrueOrderByOrdemExibicaoAscNomeAsc()
                 .stream()
                 .map(this::toCategoriaDTO)
                 .toList();
@@ -132,7 +134,7 @@ public class CatalogoManutencaoService {
     @Transactional(readOnly = true)
     @Cacheable(CacheNames.MANUTENCAO_SUBCATEGORIAS_ATIVAS)
     public List<SubcategoriaResponseDTO> listarSubcategoriasAtivas() {
-        return subcategoriaRepository.findAllByOrderByOrdemExibicaoAscNomeAsc()
+        return subcategoriaRepository.findByAtivoTrueOrderByOrdemExibicaoAscNomeAsc()
                 .stream()
                 .map(this::toSubcategoriaDTO)
                 .toList();

@@ -16,10 +16,12 @@ import br.gov.rn.natal.cadpgmapi.dto.update.UsuarioUpdateDTO;
 import br.gov.rn.natal.cadpgmapi.entity.Servidor;
 import br.gov.rn.natal.cadpgmapi.entity.Usuario;
 import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
+import br.gov.rn.natal.cadpgmapi.exception.ForbiddenException;
 import br.gov.rn.natal.cadpgmapi.mapper.UsuarioMapper;
 import br.gov.rn.natal.cadpgmapi.mapper.UsuarioUpdateMapper;
 import br.gov.rn.natal.cadpgmapi.repository.ServidorRepository;
 import br.gov.rn.natal.cadpgmapi.repository.UsuarioRepository;
+import br.gov.rn.natal.cadpgmapi.security.SecurityRoles;
 import br.gov.rn.natal.cadpgmapi.service.generic.BaseGenericService;
 import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
 import jakarta.persistence.criteria.Join;
@@ -35,6 +37,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.core.GrantedAuthority;
 
 import java.security.SecureRandom;
 import java.util.HashSet;
@@ -44,9 +47,8 @@ import java.util.stream.Collectors;
 
 @Service
 public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDTO, UsuarioResponseDTO, Integer> {
-    // B5.1: o login do Administrador Geral estava repetido DUAS vezes como literal ("pgmnet"),
-    // o que abria margem para inconsistência ao ser alterado. Agora vira uma constante única.
     public static final String ADMIN_USERNAME = "pgmnet";
+    private static final SecureRandom random = new SecureRandom();
 
     private final UsuarioRepository usuarioRepository;
     private final ServidorRepository servidorRepository;
@@ -69,11 +71,14 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
     @Transactional
     @Auditable(action = AuditAction.UPDATE, entity = "Usuário")
     public UsuarioResponseDTO updateProfile(Integer id, UsuarioUpdateDTO dto) {
+        // Exige privilégio ADMIN na camada de serviço (defesa em profundidade)
+        requireAdminAuthority();
+
         // Busca o usuário atual no banco
         Usuario existingUsuario = usuarioRepository.findById(id)
                 .orElseThrow(() -> new BusinessException("Usuário não encontrado."));
 
-        // TRAVA: Impede reativação se o servidor estiver com status 'excluído'
+        // Impede reativação se o servidor estiver com status 'excluído'
         if (existingUsuario.getServidor() != null && existingUsuario.getServidor().isExcluded() && dto.activated()) {
             throw new BusinessException(
                     "O servidor vinculado encontra-se com cadastro <strong>excluído/desligado</strong>. " +
@@ -81,6 +86,7 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
             );
         }
 
+        // Não permite login duplicado
         if (!existingUsuario.getUsername().equalsIgnoreCase(dto.userName().trim())) {
             usuarioRepository.findByUserName(dto.userName().trim()).ifPresent(u -> {
                 if (!u.getId().equals(id)) {
@@ -92,12 +98,20 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
         // Só o próprio Administrador Geral pode alterar os dados dele
         onlyAdminMakeChange(existingUsuario);
 
-        // 1. Tira o SNAPSHOT ANTIGO usando o mapper genérico do pai
+        // Tira o SNAPSHOT ANTIGO usando o mapper genérico do pai
         UsuarioResponseDTO oldSnapshot = mapper.toDto(existingUsuario);
 
         existingUsuario.setUserName(dto.userName().trim());
         existingUsuario.setActivated(dto.activated());
-        existingUsuario.setPermissions(dto.permissions());
+
+        // Somente o usuários administradores mudam permissões de outros usuários
+        if (dto.permissions() != null) {
+            if (!hasAdminAuthority()) {
+                throw new ForbiddenException("Apenas administradores podem alterar permissões de usuário.");
+            }
+            existingUsuario.setPermissions(new HashSet<>(dto.permissions()));
+        }
+
         existingUsuario.setForcePasswordChange(dto.forcePasswordChange());
 
         if (existingUsuario.isSystemAdmin()) {
@@ -111,10 +125,10 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
 
         eventPublisher.publishEvent(new EntityChangeEvent(existingUsuario));
 
-        // 3. Tira o SNAPSHOT NOVO
+        // Tira o SNAPSHOT NOVO
         UsuarioResponseDTO newSnapshot = mapper.toDto(existingUsuario);
 
-        // 4. Gera o Diff e injeta no contexto
+        // Gera o Diff e injeta no contexto
         String diffLog = AuditDiffUtil.generateDiff(oldSnapshot, newSnapshot);
 
         AuditContextHolder.setLogDetalhes(diffLog != null && !diffLog.isBlank()
@@ -127,10 +141,16 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
     @Transactional
     @Auditable(action = AuditAction.UPDATE, entity = "Usuário")
     public AdminResetPasswordResponseDTO resetPasswordByAdmin(Integer id) {
+        // Exige privilégio ADMIN e protege o Super Admin 'pgmnet' contra reset por terceiros
+        requireAdminAuthority();
+
         Usuario existingUsuario = repository.findById(id)
                 .orElseThrow(() -> new BusinessException("Usuário não encontrado"));
 
-        // TRAVA: Bloqueia geração de senha provisória para usuário cujo servidor foi desligado
+        // Só o próprio Administrador Geral resetar a própria senha
+        onlyAdminMakeChange(existingUsuario);
+
+        // Bloqueia geração de senha provisória para usuário cujo servidor foi desligado
         if (existingUsuario.getServidor() != null && existingUsuario.getServidor().isExcluded()) {
             throw new BusinessException(
                     "Não é permitido gerar senha temporária. O servidor vinculado a este usuário está " +
@@ -138,7 +158,7 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
             );
         }
 
-        // 1. Snapshot Antigo
+        // Snapshot Antigo
         UsuarioResponseDTO oldSnapshot = mapper.toDto(existingUsuario);
 
         String temporaryPassword = generateRandomPassword(8);
@@ -151,10 +171,10 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
 
         eventPublisher.publishEvent(new EntityChangeEvent(existingUsuario));
 
-        // 2. Snapshot Novo
+        // Snapshot Novo
         UsuarioResponseDTO newSnapshot = mapper.toDto(existingUsuario);
 
-        // 3. Auditoria
+        // Auditoria
         String diffLog = AuditDiffUtil.generateDiff(oldSnapshot, newSnapshot);
         AuditContextHolder.setLogDetalhes("ATUALIZAÇÃO DE SENHA: " + diffLog);
 
@@ -216,10 +236,14 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
         return usuarioRepository.findServidoresSemUsuario();
     }
 
-    // MÉTODOS EXCLUSIVOS DE REGRA DE NEGÓCIO
-
+    /**
+     * MÉTODOS EXCLUSIVOS DE REGRA DE NEGÓCIO
+     */
     @Override
     protected void beforeCreate(UsuarioRequestDTO dto) {
+        // Defesa em profundidade na criação de usuários
+        requireAdminAuthority();
+
         if (ADMIN_USERNAME.equalsIgnoreCase(dto.userName())) {
 
             if (dto.servidorId() != null) {
@@ -253,8 +277,17 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
 
     @Override
     protected void beforeUpdate(UsuarioRequestDTO dto, Usuario entity) {
+        // Defesa em profundidade na atualização completa (PUT) de usuários
+        requireAdminAuthority();
+
         onlyAdminMakeChange(entity);
-        // TRAVA: Impede reativação se o servidor estiver com status 'excluído'
+
+        // Só injeta a permissão "guest" se a lista estiver vazia (novo usuário sem permissões)
+        if (entity.getPermissions() == null || entity.getPermissions().isEmpty()) {
+            entity.setPermissions(new HashSet<>(Set.of(SecurityRoles.GUEST)));
+        }
+
+        // Impede reativação se o servidor estiver com status 'excluído'
         if (entity.getServidor() != null && entity.getServidor().isExcluded() && dto.activated()) {
             throw new BusinessException(
                     "O servidor vinculado encontra-se com cadastro <strong>excluído/desligado</strong>. " +
@@ -271,12 +304,7 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
 
         // Verifica se a senha existe
         if (pwd != null) {
-            // CORREÇÃO DE BUG: o prefixo correto do BCrypt é '$2y$' (o '$3y$' não existe no padrão).
-            // Antes, uma senha já hashada com "$2y$" não era reconhecida como hash e era
-            // criptografada NOVAMENTE (dupla criptografia) em qualquer save que passasse por aqui,
-            // quebrando o fluxo de login e redefinição de senha desse usuário.
-            //
-            // Um hash BCrypt válido SEMPRE tem 60 caracteres e começa com $2a$, $2b$ ou $2y$
+              // Um hash BCrypt válido SEMPRE tem 60 caracteres e começa com $2a$, $2b$ ou $2y$
             boolean isAlreadyHashed = pwd.length() == 60
                     && (pwd.startsWith("$2a$") || pwd.startsWith("$2b$") || pwd.startsWith("$2y$"));
 
@@ -295,6 +323,9 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
     @Override
     protected void beforeDelete(Usuario entity) {
         if (entity == null) return;
+
+        // Defesa em profundidade na exclusão de usuários
+        requireAdminAuthority();
 
         String loggedUser = getLoggedUser();
         String targetUser = entity.getUsername().trim();
@@ -318,12 +349,14 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
         }
     }
 
+    /**
+     * MÉTODOS PRIVADOS
+     */
 
     private String generateRandomPassword(int length) {
         String chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
 
-        SecureRandom random = new SecureRandom();
-
+//        SecureRandom random = new SecureRandom();
         return random.ints(length, 0, chars.length())
                 .mapToObj(chars::charAt)
                 .map(Object::toString)
@@ -352,5 +385,25 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
                         "Administrador Geral pode alterar os seus dados.");
             }
         }
+    }
+
+    // Restringe a operação somente para usuários administradores
+    private void requireAdminAuthority() {
+        if (!hasAdminAuthority()) {
+            throw new ForbiddenException("Acesso negado: operação restrita a administradores do sistema.");
+        }
+    }
+
+    // Verifica se o usuário logado tem poderes de administrador geral
+    private boolean hasAdminAuthority() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return false;
+        }
+
+        return authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch(SecurityRoles.ADMIN::equalsIgnoreCase);
     }
 }

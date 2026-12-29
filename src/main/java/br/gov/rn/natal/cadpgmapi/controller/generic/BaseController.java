@@ -61,7 +61,7 @@ public abstract class BaseController<E, Req, Res, ID> {
         int size = rawPageable.isPaged() ? rawPageable.getPageSize() : 20;
 
         // 2. TRAVA DE SEGURANÇA ABSOLUTA
-        if (size > 1000 || size < 1) {
+        if (size > 100 || size < 1) {
             size = 20; // Força 20 se vier um número gigante ou negativo
         }
         if (page < 0) {

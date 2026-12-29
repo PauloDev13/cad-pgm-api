@@ -10,33 +10,82 @@ import br.gov.rn.natal.cadpgmapi.repository.UsuarioRepository;
 import br.gov.rn.natal.cadpgmapi.security.TokenService;
 import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
 import com.auth0.jwt.interfaces.DecodedJWT;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
 @Service
-@RequiredArgsConstructor
+//@RequiredArgsConstructor
 public class PasswordResetService {
+
+    private static final Logger log = LoggerFactory.getLogger(PasswordResetService.class);
 
     private final UsuarioRepository usuarioRepository;
     private final EmailService emailService;
     private final TokenService tokenService;
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher eventPublisher;
+    private final List<String> allowedFrontendOrigins;
+    private final String primaryFrontendUrl;
 
-    @Transactional
+    // construtor
+    public PasswordResetService(
+            UsuarioRepository usuarioRepository,
+            EmailService emailService,
+            TokenService tokenService,
+            PasswordEncoder passwordEncoder,
+            ApplicationEventPublisher eventPublisher,
+            @Value("${app.frontend.urls}") List<String> configuredFrontendUrls
+    ) {
+        this.usuarioRepository = usuarioRepository;
+        this.emailService = emailService;
+        this.tokenService = tokenService;
+        this.passwordEncoder = passwordEncoder;
+        this.eventPublisher = eventPublisher;
+        this.allowedFrontendOrigins = configuredFrontendUrls == null
+                ? List.of()
+                : configuredFrontendUrls.stream()
+                .filter(Objects::nonNull)
+                .map(PasswordResetService::normalizeOrigin)
+                .filter(url -> !url.isBlank())
+                .toList();
+
+        if (this.allowedFrontendOrigins.isEmpty()) {
+            throw new IllegalStateException(
+                    "Propriedade 'app.frontend.urls' deve definir ao menos uma origem válida.");
+        }
+        this.primaryFrontendUrl = this.allowedFrontendOrigins.getFirst();
+    }
+
     @Auditable(action = AuditAction.PASSWORD_RECOVERY, entity = "Segurança")
     public void requestEmailRecovery(String email, String origin) {
-        Usuario user = usuarioRepository.findByEmail(email.trim())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "E-mail não cadastrado. Verifique se digitou corretamente"));
+        Optional<Usuario> userOpt = usuarioRepository.findByEmail(email.trim());
+
+        if (!userOpt.isEmpty()) {
+            // Alimenta os detalhes da auditoria antes do envio
+            AuditContextHolder.setEntityName("Segurança");
+            AuditContextHolder.setFriendlyId("N/A");
+            AuditContextHolder.setLogDetalhes("Solicitação de recuperação de senha ignorada: e-mail não localizado " +
+                    "na base.");
+            return;
+
+        }
+
+        Usuario user = userOpt.get();
 
         // Alimenta os detalhes da auditoria antes do envio
         AuditContextHolder.setEntityName("Usuário");
         AuditContextHolder.setFriendlyId(user.getUsername());
-        AuditContextHolder.setLogDetalhes("Link para recuperação de senha enviada para o e-mail: " + user.getEmail());
+        AuditContextHolder.setLogDetalhes("Link para recuperação de senha enviado para o e-mail: " + user.getEmail());
 
         // Delega a geração para o TokenService (Stateless)
         String token = tokenService.generatePasswordRecoveryToken(user);
@@ -46,13 +95,10 @@ public class PasswordResetService {
         emailService.sendEmailRecovery(user.getEmail(), frontendUrl);
     }
 
-    // DEFICIÊNCIA CORRIGIDA (b5.2): o método foi renomeado de "getString" (nome genérico
-    // sem contexto) para "buildRecoveryUrl", que descreve exatamente o que ele faz.
-    private static String buildRecoveryUrl(String token, String origin) {
-        String originRequestUser = (origin == null || origin.isBlank())
-                ? "http://localhost:4200" : origin;
-
-        return originRequestUser + "/auth/redefinir-senha?token=" + token;
+    // constrói a URL de recuperação de senhas
+    private String buildRecoveryUrl(String token, String origin) {
+        String safeOrigin = resolveSafeOrigin(origin);
+        return safeOrigin + "/auth/redefinir-senha?token=" + token;
     }
 
     @Transactional
@@ -89,5 +135,36 @@ public class PasswordResetService {
         }
 
         return user; // Retorna o usuário validado
+    }
+
+    /**
+     * Métodos privados
+     * @param origin
+     * @return
+     */
+
+    private String resolveSafeOrigin(String origin) {
+        if (origin == null || origin.isBlank()) {
+            return primaryFrontendUrl;
+        }
+
+        String normalizedOrigin = normalizeOrigin(origin);
+
+        return allowedFrontendOrigins.stream()
+                .filter(allowed -> allowed.equalsIgnoreCase(normalizedOrigin))
+                .findFirst()
+                .orElseGet(() -> {
+                    log.warn("Header Origin rejeitado na recuperação de senha por estar fora da allowlist " +
+                            "'app.frontend.urls'. Aplicando fallback para a origem primária configurada.");
+                    return primaryFrontendUrl;
+                });
+    }
+
+    private static String normalizeOrigin(String rawOrigin) {
+        String trimmed = rawOrigin.trim();
+        while (trimmed.endsWith("/")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        return trimmed;
     }
 }

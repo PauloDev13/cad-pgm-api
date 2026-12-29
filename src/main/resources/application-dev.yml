@@ -8,6 +8,9 @@ spring:
     hibernate:
       ddl-auto: validate
     show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
   mail:
     host: smtp.gmail.com
     port: 587
@@ -30,7 +33,7 @@ api:
       secret: ${JWT_SECRET}
 app:
   frontend:
-    urls: ${FRONTEND_URLS:-http://localhost:8081,http://localhost:4200}
+    urls: ${FRONTEND_URLS:http://localhost:8081,http://localhost:4200}
   mail:
     certificado:
       remetente: ${CERTIFICADO_MAIL_REMETENTE}

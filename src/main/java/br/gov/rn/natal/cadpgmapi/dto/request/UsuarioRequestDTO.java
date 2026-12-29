@@ -1,7 +1,6 @@
 package br.gov.rn.natal.cadpgmapi.dto.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -18,7 +17,7 @@ public record UsuarioRequestDTO(
 
         @Schema(description = "Senha do usuário", example = "Senha@123")
         @NotBlank(message = "A Senha é obrigatória")
-        @Size(min = 6, max = 100, message = "A senha deve ter entre 6 e 100 caracteres")
+        @Size(min = 8, max = 72, message = "A senha deve ter entre 8 e 72 caracteres")
         String password,
 
         @Schema(description = "Status do usuário", example = "true")

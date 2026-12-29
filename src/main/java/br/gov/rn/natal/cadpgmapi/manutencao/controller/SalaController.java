@@ -4,6 +4,7 @@ import br.gov.rn.natal.cadpgmapi.manutencao.domain.enums.AndarCodigo;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.request.SalaRequestDTO;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.SalaResponseDTO;
 import br.gov.rn.natal.cadpgmapi.manutencao.service.SalaService;
+import br.gov.rn.natal.cadpgmapi.security.SecurityRoles;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -27,7 +28,7 @@ public class SalaController {
     private final SalaService salaService;
 
     @GetMapping("/paginadas")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize(SecurityRoles.IS_AUTHENTICATED)
     @Operation(
             summary = "Lista salas com paginação e filtros opcionais",
             description = "Permite busca parcial case-insensitive por nome/identificação combinada com filtro por andar e status."
@@ -44,21 +45,21 @@ public class SalaController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize(SecurityRoles.IS_AUTHENTICATED)
     @Operation(summary = "Busca uma sala pelo ID")
     public ResponseEntity<SalaResponseDTO> buscarPorId(@PathVariable Integer id) {
         return ResponseEntity.ok(salaService.buscarPorId(id));
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc') or hasAllAuthorities('almoxarifado', 'tramitador')")
+    @PreAuthorize(SecurityRoles.HAS_ADMIN_OR_DAGLC_OR_ALMOXARIFADO_OR_TRAMITADOR)
     @Operation(summary = "Cadastra uma nova sala")
     public ResponseEntity<SalaResponseDTO> criar(@Valid @RequestBody SalaRequestDTO dto) {
         return ResponseEntity.status(HttpStatus.CREATED).body(salaService.criar(dto));
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc') or hasAllAuthorities('almoxarifado', 'tramitador')")
+    @PreAuthorize(SecurityRoles.HAS_ADMIN_OR_DAGLC_OR_ALMOXARIFADO_OR_TRAMITADOR)
     @Operation(summary = "Atualiza os dados de uma sala existente")
     public ResponseEntity<SalaResponseDTO> atualizar(
             @PathVariable Integer id,
@@ -68,7 +69,7 @@ public class SalaController {
     }
 
     @PatchMapping("/{id}/status")
-    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc') or hasAllAuthorities('almoxarifado', 'tramitador')")
+    @PreAuthorize(SecurityRoles.HAS_ADMIN_OR_DAGLC_OR_ALMOXARIFADO_OR_TRAMITADOR)
     @Operation(summary = "Ativa ou desativa uma sala")
     public ResponseEntity<Void> alterarStatus(@PathVariable Integer id, @RequestParam boolean ativo) {
         salaService.alterarStatus(id, ativo);
@@ -76,7 +77,7 @@ public class SalaController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('admin', 'admin-daglc') or hasAllAuthorities('almoxarifado', 'tramitador')")
+    @PreAuthorize(SecurityRoles.HAS_ADMIN_OR_DAGLC_OR_ALMOXARIFADO_OR_TRAMITADOR)
     @Operation(
             summary = "Exclui uma sala",
             description = "Exclui fisicamente a sala apenas se não houver chamados de manutenção ou itens " +

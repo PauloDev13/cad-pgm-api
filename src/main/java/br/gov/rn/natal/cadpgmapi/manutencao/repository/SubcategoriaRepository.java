@@ -10,7 +10,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 
 public interface SubcategoriaRepository extends JpaRepository<Subcategoria, Integer> {
-    List<Subcategoria> findAllByOrderByOrdemExibicaoAscNomeAsc();
+    List<Subcategoria> findByAtivoTrueOrderByOrdemExibicaoAscNomeAsc();
     List<Subcategoria> findByCategoriaIdAndAtivoTrueOrderByOrdemExibicaoAscNomeAsc(Integer categoriaId);
 
     List<Subcategoria> findByCategoriaIdAndAtivoTrue(Integer categoriaId);
@@ -19,9 +19,6 @@ public interface SubcategoriaRepository extends JpaRepository<Subcategoria, Inte
 
     @EntityGraph(attributePaths = {"categoria"})
     Page<Subcategoria> findByCategoriaId(Integer categoriaId, Pageable pageable);
-
-    @EntityGraph(attributePaths = {"categoria"})
-    Page<Subcategoria> findByAtivo(Boolean ativo, Pageable pageable);
 
     @NotNull
     @Override

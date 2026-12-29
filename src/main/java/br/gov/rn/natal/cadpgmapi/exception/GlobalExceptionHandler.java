@@ -1,20 +1,24 @@
 package br.gov.rn.natal.cadpgmapi.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolation;
+import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.time.Instant;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.*;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    private static final Set<String> REQUIRED_CONSTRAINT_CODES = Set.of("NotBlank", "NotNull", "NotEmpty");
+
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<StandardError> handleResourceNotFound(
             ResourceNotFoundException ex, HttpServletRequest request
@@ -62,16 +66,49 @@ public class GlobalExceptionHandler {
     public ResponseEntity<StandardError> handleValidationExceptions(
             MethodArgumentNotValidException ex, HttpServletRequest request
     ) {
-        Map<String, String> errors = new HashMap<>();
-        ex.getBindingResult().getFieldErrors().forEach(error ->
-                errors.put(error.getField(), error.getDefaultMessage()));
+        // Agrupa por campo preservando ordem; se um mesmo campo violar obrigatoriedade (@NotBlank/@NotNull/@NotEmpty)
+        // e formato/tamanho (@Size/@Pattern/@Email) ao mesmo tempo, prioriza a mensagem de obrigatoriedade.
+        Map<String, FieldError> prioritizedFieldErrors = new LinkedHashMap<>();
+
+        for (FieldError fieldError : ex.getBindingResult().getFieldErrors()) {
+            prioritizedFieldErrors.merge(fieldError.getField(), fieldError, (existing, candidate) -> {
+                boolean existingIsRequired = isRequiredConstraint(existing.getCode());
+                boolean candidateIsRequired = isRequiredConstraint(candidate.getCode());
+                return (!existingIsRequired && candidateIsRequired) ? candidate : existing;
+            });
+        }
+
+        List<String> messages = new ArrayList<>();
+        prioritizedFieldErrors.values().stream()
+                .map(DefaultMessageSourceResolvable::getDefaultMessage)
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(msg -> !msg.isEmpty())
+                .distinct()
+                .forEach(messages::add);
+
+        ex.getBindingResult().getGlobalErrors().stream()
+                .map(DefaultMessageSourceResolvable::getDefaultMessage)
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(msg -> !msg.isEmpty())
+                .filter(msg -> !messages.contains(msg))
+                .forEach(messages::add);
+
+        if (messages.isEmpty()) {
+            messages.add("Erro de validação nos dados informados.");
+        }
+
+        String summaryMessage = String.join("; ", messages);
+        List<String> multipleErrors = messages.size() > 1 ? List.copyOf(messages) : null;
 
         StandardError error = new StandardError(
                 Instant.now(),
                 HttpStatus.BAD_REQUEST.value(),
                 "Erro de validação",
-                errors.toString(),
-                request.getRequestURI()
+                summaryMessage,
+                request.getRequestURI(),
+                multipleErrors
         );
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
     }
@@ -125,18 +162,32 @@ public class GlobalExceptionHandler {
             jakarta.validation.ConstraintViolationException e,
             HttpServletRequest request) {
 
-        // Pegamos a primeira mensagem de erro da violação (ex: "deve ser maior ou igual a 1")
-        String mensagemErro = e.getConstraintViolations().iterator().next().getMessage();
+        List<String> messages = e.getConstraintViolations().stream()
+                .map(ConstraintViolation::getMessage)
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(msg -> !msg.isEmpty())
+                .distinct()
+                .toList();
 
-        // StandardError é apenas um exemplo. Use a classe de erro padrão que vocês já adotaram no projeto!
+        String summaryMessage = messages.isEmpty()
+                ? "Erro de validação nos parâmetros informados."
+                : String.join("; ", messages);
+        List<String> multipleErrors = messages.size() > 1 ? messages : null;
+
         StandardError err = new StandardError(
                 Instant.now(),
-                HttpStatus.BAD_REQUEST.value(), // Força o 400 Bad Request
+                HttpStatus.BAD_REQUEST.value(),
                 "Erro de Validação",
-                mensagemErro,
-                request.getRequestURI()
+                summaryMessage,
+                request.getRequestURI(),
+                multipleErrors
         );
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(err);
+    }
+
+    private boolean isRequiredConstraint(String code) {
+        return code != null && REQUIRED_CONSTRAINT_CODES.contains(code);
     }
 }

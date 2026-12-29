@@ -6,13 +6,14 @@ import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
-//import org.springframework.mail.SimpleMailMessage;
+import org.springframework.web.util.HtmlUtils;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class EmailService {
@@ -33,6 +34,12 @@ public class EmailService {
     }
 
     public void sendEmailRecovery(String recipient, String link) {
+        if (link == null || (!link.startsWith("https://") && !link.startsWith("http://"))) {
+            throw new BusinessException("URL de recuperação inválida.");
+        }
+
+        String safeLink = HtmlUtils.htmlEscape(link);
+
         try {
             // 1. Cria a mensagem MIME (que suporta HTML)
             MimeMessage message = mailSender.createMimeMessage();
@@ -53,7 +60,7 @@ public class EmailService {
                     + "<p>Você solicitou a recuperação da sua senha.</p>"
                     + "<p>Clique no botão abaixo para redefinir sua senha de acesso:</p>"
                     + "<div style='margin: 25px 0;'>"
-                    + "  <a href='" + link + "' "
+                    + "  <a href='" + safeLink + "' "
                     + "     style='background-color: #007BFF; color: #FFFFFF; padding: 12px 25px; "
                     + "            text-decoration: none; border-radius: 5px; font-weight: bold; "
                     + "            display: inline-block; font-size: 16px;'>"
@@ -132,17 +139,20 @@ public class EmailService {
 
             for (ProcuradorResponseDTO p : procuradores) {
                 String dataFormatada = p.dataExpiracao() != null ? p.dataExpiracao().format(formatter) : "N/D";
+                String nomeSeguro = HtmlUtils.htmlEscape(Objects.toString(p.nome(), ""));
+                String tipoSeguro = HtmlUtils.htmlEscape(Objects.toString(p.tipoCertificado(), "N/D"));
+                String dataSegura = HtmlUtils.htmlEscape(dataFormatada);
 
                 htlmMsg = htlmMsg
                         + "<tr>"
                         + "<td style='border: 1px solid #dddddd; padding: 8px;'>"
-                        + p.nome()
+                        + nomeSeguro
                         + "</td>"
                         + "<td style='border: 1px solid #dddddd; padding: 8px; text-align: center;'>"
-                        + p.tipoCertificado()
+                        + tipoSeguro
                         + "</td>"
                         + "<td style='border: 1px solid #dddddd; padding: 8px; text-align: right; color: #FF2C2C; font-weight: bold;'>"
-                        + dataFormatada
+                        + dataSegura
                         + "</td>"
                         + "</tr>";
             }
