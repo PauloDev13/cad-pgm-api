@@ -1,5 +1,7 @@
 package br.gov.rn.natal.cadpgmapi.config;
 
+import br.gov.rn.natal.cadpgmapi.security.CustomAccessDeniedHandler;
+import br.gov.rn.natal.cadpgmapi.security.CustomAuthenticationEntryPoint;
 import br.gov.rn.natal.cadpgmapi.security.SecurityFilter;
 import br.gov.rn.natal.cadpgmapi.security.SecurityRoles;
 import jakarta.servlet.DispatcherType;
@@ -31,6 +33,8 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SecurityConfig {
 
+    private final CustomAuthenticationEntryPoint authenticationEntryPoint;
+    private final CustomAccessDeniedHandler accessDeniedHandler;
     private final SecurityFilter securityFilter;
 
     @Bean
@@ -42,6 +46,11 @@ public class SecurityConfig {
                 // Define que a nossa API não vai guardar estado de usuário na memória (Stateless)
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                )
+                //  Handlers JSON (StandardError) para 401 e 403
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint(authenticationEntryPoint)
+                        .accessDeniedHandler(accessDeniedHandler)
                 )
                 .authorizeHttpRequests(authorize -> authorize
                         /**
@@ -57,15 +66,17 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/auth/login",
                                 "/api/v1/auth/forgot-password",
-                                "/api/v1/auth/reset-password").permitAll()
+                                "/api/v1/auth/reset-password",
+                                "/api/v1/auth/validate-reset-token").permitAll()
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/auth/validate-reset-token").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/auth/validate-reset-token").permitAll()
                         // Liberar as rotas do Swagger para podermos testar a API
                         .requestMatchers(HttpMethod.GET,
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",
-                                "/swagger-ui.html"
-                        ).permitAll()
+                                "/swagger-ui.html").permitAll()
                         // Liberar algumas rotas do Actuator para podermos testar a API
                         .requestMatchers(
                                 HttpMethod.GET,
