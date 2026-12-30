@@ -10,6 +10,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -17,12 +21,34 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Set;
 
 @Component
 @RequiredArgsConstructor
 public class SecurityFilter extends OncePerRequestFilter {
+    // Rotas públicas e rotas permitidas durante troca obrigatória de senha
+    private static final Set<String> PUBLIC_AUTH_PATHS = Set.of(
+            "/api/v1/auth/login",
+            "/api/v1/auth/forgot-password",
+            "/api/v1/auth/reset-password",
+            "/api/v1/auth/validate-reset-token"
+    );
+
+    private static final Set<String> PUBLIC_HEALTH_PATHS = Set.of(
+            "/actuator/health",
+            "/actuator/health/liveness",
+            "/actuator/health/readiness"
+    );
+
+    private static final Set<String> FORCE_PASSWORD_CHANGE_ALLOWED_POST_PATHS = Set.of(
+            "/api/v1/auth/force-password-change",
+            "/api/v1/auth/logout"
+    );
+
     private final TokenService tokenService;
     private final UserAuthCacheService userAuthCacheService;
+    private final CustomAuthenticationEntryPoint authenticationEntryPoint;
+    private final CustomAccessDeniedHandler accessDeniedHandler;
 
     @Override
     protected void doFilterInternal(
@@ -42,16 +68,60 @@ public class SecurityFilter extends OncePerRequestFilter {
                 // 3. Extrai o username (subject) do token já assinado e válido
                 String username = decodedJWT.getSubject();
 
-                // 4. Recupera principal imutável do cache e bloqueia contas desativadas com 401 limpo
-                // (evita lançar exceção dentro do Filter fora do @RestControllerAdvice)
-                AuthenticatedUserPrincipal principal = userAuthCacheService.loadPrincipalByUsername(username);
+                // Captura UnauthorizedException + bloqueia inativo e forcePasswordChange
+                AuthenticatedUserPrincipal principal;
 
-                if (!principal.activated()) {
+                try {
+                    principal = userAuthCacheService.loadPrincipalByUsername(username);
+                } catch (UnauthorizedException ex) {
                     SecurityContextHolder.clearContext();
-                    response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Usuário desativado.");
+
+                    if (isPublicEndpoint(request)) {
+                        filterChain.doFilter(request, response);
+                        return;
+                    }
+                    authenticationEntryPoint.commence(
+                            request,
+                            response,
+                            new BadCredentialsException("Credencial inválida ou usuário não encontrado.", ex)
+                    );
                     return;
                 }
 
+                if (!principal.activated()) {
+                    SecurityContextHolder.clearContext();
+
+                    if (isPublicEndpoint(request)) {
+                        filterChain.doFilter(request, response);
+                        return;
+                    }
+
+                    authenticationEntryPoint.commence(
+                            request,
+                            response,
+                            new DisabledException("Usuário desativado.")
+                    );
+                    return;
+                }
+
+                // Verifica tanto o estado atual em cache/BD quanto a claim emitida no token:
+                // - principal.forcePasswordChange(): bloqueia imediatamente após reset por admin.
+                // - claim isForcePasswordChange: impede reutilizar token pré-troca mesmo após concluir a troca.
+                boolean mustChangePassword = principal.forcePasswordChange()
+                        || Boolean.TRUE.equals(decodedJWT.getClaim("isForcePasswordChange").asBoolean());
+
+                if (mustChangePassword && !isAllowedDuringPasswordChange(request)) {
+                    SecurityContextHolder.clearContext();
+                    accessDeniedHandler.handle(
+                            request,
+                            response,
+                            new AccessDeniedException(
+                                    "Troca de senha obrigatória. Defina uma nova senha antes de acessar outros recursos."
+                            )
+                    );
+
+                    return;
+                }
                 // 5. Cria o objeto de autenticação que o Spring Security entende
                 // Principal é o snapshot imutável (authentication.getName() continua devolvendo userName
                 var authentication = new UsernamePasswordAuthenticationToken(
@@ -72,11 +142,40 @@ public class SecurityFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
+    /**
+     * MÉTODOS AUXILIARES PRIVADOS
+     */
+
+    // Helpers de roteamento seguro durante troca obrigatória de senha
+    private boolean isAllowedDuringPasswordChange(HttpServletRequest request) {
+        if (HttpMethod.OPTIONS.matches(request.getMethod()) || isPublicEndpoint(request)) {
+            return true;
+        }
+        String path = normalizeRequestPath(request);
+        return HttpMethod.POST.matches(request.getMethod())
+                && FORCE_PASSWORD_CHANGE_ALLOWED_POST_PATHS.contains(path);
+    }
+
+    private boolean isPublicEndpoint(HttpServletRequest request) {
+        String path = normalizeRequestPath(request);
+        return PUBLIC_AUTH_PATHS.contains(path)
+                || PUBLIC_HEALTH_PATHS.contains(path)
+                || "/error".equals(path);
+    }
+
+    private String normalizeRequestPath(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        String path = (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath))
+                ? uri.substring(contextPath.length())
+                : uri;
+        if (path.length() > 1 && path.endsWith("/")) {
+            return path.substring(0, path.length() - 1);
+        }
+        return path;
+    }
+
     // Método auxiliar para extrair o token do cabeçalho Authorization.
-    // DEFICIÊNCIA CORRIGIDA: antes usava 'authHeader.replace("Bearer ", "")', que removia a
-    // palavra "Bearer " DE QUALQUER posição (inclusive de dentro do token) e também aceitava
-    // tokens de esquemas diferentes (ex.: Basic). Agora exigimos o prefixo no início e, se ele
-    // não estiver presente (ou o header for vazio), retornamos nulo (requisição segue sem auth).
     private String recoverToken(HttpServletRequest request) {
         var authHeader = request.getHeader("Authorization");
         if (!StringUtils.hasText(authHeader) || !authHeader.startsWith("Bearer ")) {
