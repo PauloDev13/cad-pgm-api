@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.List;
 
 @Slf4j
@@ -74,6 +75,8 @@ public class ProcuradorService extends
         return List.copyOf(super.findAllSelect());
     }
 
+    // [FASE 1 - F-08] REFATORAÇÃO: Início - Constante de fuso horário institucional
+    private static final ZoneId ZONE_BR = ZoneId.of("America/Sao_Paulo");
     /**
      * Retorna a lista de procuradores cujos certificados digitais
      * vencem exatamente daqui a 7 dias a contar da data atual.
@@ -81,9 +84,10 @@ public class ProcuradorService extends
      *  sirvam dados defasados ao CertificadoSchedulerService na virada do dia.
      */
     @Transactional(readOnly = true)
-    @Cacheable(value = CacheNames.CERTIFICADOS_A_VENCER, key = "T(java.time.LocalDate).now().toString()")
+    @Cacheable(value = CacheNames.CERTIFICADOS_A_VENCER,
+            key = "T(java.time.LocalDate).now(T(java.time.ZoneId).of('America/Sao_Paulo')).toString()")
     public List<ProcuradorResponseDTO> listarCertificadosProximosDoVencimento() {
-        LocalDate dataAlvo = LocalDate.now().plusDays(7);
+        LocalDate dataAlvo = LocalDate.now(ZONE_BR).plusDays(7);
         LocalDateTime inicioDia = dataAlvo.atStartOfDay();
         LocalDateTime fimDia = dataAlvo.atTime(LocalTime.MAX);
 
