@@ -10,6 +10,7 @@ import br.gov.rn.natal.cadpgmapi.entity.Usuario;
 import br.gov.rn.natal.cadpgmapi.exception.ForbiddenException;
 import br.gov.rn.natal.cadpgmapi.exception.ResourceNotFoundException;
 import br.gov.rn.natal.cadpgmapi.exception.UnauthorizedException;
+import br.gov.rn.natal.cadpgmapi.repository.PasswordResetTokenRepository;
 import br.gov.rn.natal.cadpgmapi.repository.UsuarioRepository;
 import br.gov.rn.natal.cadpgmapi.security.TokenService;
 import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
@@ -22,6 +23,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.Objects;
 
 
@@ -34,6 +36,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final AuditService auditService;
     private final ApplicationEventPublisher eventPublisher;
+    private final PasswordResetTokenRepository passwordResetTokenRepository;
 
     @Auditable(action = AuditAction.LOGIN, entity = "Acesso ao Sistema")
     public String authenticate(LoginRequestDTO dto) {
@@ -94,6 +97,9 @@ public class AuthService {
         user.setPassword(passwordEncoder.encode(dto.newPassword()));
         user.setForcePasswordChange(false); // Libera o acesso normal
         usuarioRepository.save(user);
+
+        //  Revoga quaisquer links pendentes de recuperação após troca de senha
+        passwordResetTokenRepository.revokeAllActiveByUsuarioId(user.getId(), Instant.now());
 
         // Invalida cache de Usuario após commit de alteração de senha
         eventPublisher.publishEvent(new EntityChangeEvent(user));
