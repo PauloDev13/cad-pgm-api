@@ -19,6 +19,7 @@ import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
 import br.gov.rn.natal.cadpgmapi.exception.ForbiddenException;
 import br.gov.rn.natal.cadpgmapi.mapper.UsuarioMapper;
 import br.gov.rn.natal.cadpgmapi.mapper.UsuarioUpdateMapper;
+import br.gov.rn.natal.cadpgmapi.repository.PasswordResetTokenRepository;
 import br.gov.rn.natal.cadpgmapi.repository.ServidorRepository;
 import br.gov.rn.natal.cadpgmapi.repository.UsuarioRepository;
 import br.gov.rn.natal.cadpgmapi.security.SecurityRoles;
@@ -40,6 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.core.GrantedAuthority;
 
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -48,11 +50,14 @@ import java.util.stream.Collectors;
 @Service
 public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDTO, UsuarioResponseDTO, Integer> {
     public static final String ADMIN_USERNAME = "pgmnet";
-    private static final SecureRandom random = new SecureRandom();
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final String TEMP_PASSWORD_CHARS =
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
 
     private final UsuarioRepository usuarioRepository;
     private final ServidorRepository servidorRepository;
     private final PasswordEncoder passwordEncoder;
+    private final PasswordResetTokenRepository passwordResetTokenRepository;
 
     // Construtor
     public UsuarioService(
@@ -60,12 +65,14 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
             UsuarioMapper mapper,
             ServidorRepository servidorRepository,
             PasswordEncoder passwordEncoder,
-            ApplicationEventPublisher eventPublisher
+            ApplicationEventPublisher eventPublisher,
+            PasswordResetTokenRepository passwordResetTokenRepository
     ) {
         super(repository, mapper, eventPublisher);
         this.usuarioRepository = repository;
         this.servidorRepository = servidorRepository;
         this.passwordEncoder = passwordEncoder;
+        this.passwordResetTokenRepository = passwordResetTokenRepository;
     }
 
     @Transactional
@@ -169,6 +176,9 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
 
         repository.saveAndFlush(existingUsuario);
         entityManager.refresh(existingUsuario);
+
+        // Revoga links de recuperação abertos para esta conta
+        passwordResetTokenRepository.revokeAllActiveByUsuarioId(existingUsuario.getId(), Instant.now());
 
         // Invalida cache de Usuário após commit de reset de senha do administrador
         eventPublisher.publishEvent(new EntityChangeEvent(existingUsuario));
@@ -352,20 +362,18 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
     }
 
     /**
-     * MÉTODOS PRIVADOS
+     * MÉTODOS AUXILIARES PRIVADOS
      */
 
+    // Gera uma senha temporária randômica
     private String generateRandomPassword(int length) {
-        String chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
-
-//        SecureRandom random = new SecureRandom();
-        return random.ints(length, 0, chars.length())
-                .mapToObj(chars::charAt)
+        return SECURE_RANDOM.ints(length, 0, TEMP_PASSWORD_CHARS.length())
+                .mapToObj(TEMP_PASSWORD_CHARS::charAt)
                 .map(Object::toString)
                 .collect(Collectors.joining());
     }
 
-    // Method utilitário para pegar o login de quem fez a requisição
+    // Pega o login de quem fez a requisição
     private String getLoggedUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
@@ -376,7 +384,7 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
         return null;
     }
 
-    // Method utilitário que impede outro usuário de alterar os dados do Administrador Geral
+    // Impede outro usuário de alterar os dados do Administrador Geral
     private void onlyAdminMakeChange(Usuario existingUsuario) {
         String loggedUser = getLoggedUser();
         String targetUser = existingUsuario.getUsername().trim();
