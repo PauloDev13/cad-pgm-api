@@ -689,17 +689,21 @@ public class ServidorService extends BaseGenericService<
     // caminho do MinIO continuava vinda do NOME do arquivo, o que causava
     // StringIndexOutOfBoundsException em arquivos sem extensão e aceitava extensões enganosas.
     private String detectImageFormat(MultipartFile file) throws IOException {
-        // 1. Lemos os 4 primeiros bytes do arquivo
-        byte[] header = new byte[4];
+        byte[] header;
         try (InputStream is = file.getInputStream()) {
-            is.read(header);
+            header = is.readNBytes(4);
         }
 
-        // 2. Assinatura do PNG: 89 50 4E 47
-        boolean isPng = header[0] == (byte) 0x89 && header[1] == (byte) 0x50
+        if (header.length < 3) {
+            throw new BusinessException("Formato inválido. Envie apenas fotos JPG, JPEG ou PNG.");
+        }
+
+        // Assinatura do PNG: 89 50 4E 47
+        boolean isPng = header.length >= 4
+                && header[0] == (byte) 0x89 && header[1] == (byte) 0x50
                 && header[2] == (byte) 0x4E && header[3] == (byte) 0x47;
 
-        // 3. Assinatura do JPEG/JPG: FF D8 FF
+        // Assinatura do JPEG/JPG: FF D8 FF
         boolean isJpeg = header[0] == (byte) 0xFF && header[1] == (byte) 0xD8
                 && header[2] == (byte) 0xFF;
 
@@ -715,11 +719,18 @@ public class ServidorService extends BaseGenericService<
 
     // Método para formatar o CPF como 000.000.000-00
     private String cpfFormat(String cpf) {
-        // return cpf.replaceAll("(\\d{3})(\\d{3})(\\d{3})(\\d{2})", "$1.$2.$3-$4");
-        // Formatação direta, simples e extremamente rápida
-        return cpf.substring(0, 3) + "." +
-                cpf.substring(3, 6) + "." +
-                cpf.substring(6, 9) + "-" +
-                cpf.substring(9, 11);
+        if (cpf == null || cpf.isBlank()) {
+            return "";
+        }
+
+        String digits = cpf.replaceAll("\\D", "");
+
+        if (digits.length() != 11) {
+            return cpf.trim();
+        }
+        return digits.substring(0, 3) + "." +
+                digits.substring(3, 6) + "." +
+                digits.substring(6, 9) + "-" +
+                digits.substring(9, 11);
     }
 }
