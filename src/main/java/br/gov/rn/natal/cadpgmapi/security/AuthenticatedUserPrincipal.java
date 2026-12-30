@@ -14,6 +14,7 @@ public record AuthenticatedUserPrincipal(
         String userName,
         String displayName,
         boolean activated,
+        boolean forcePasswordChange, // Espelha force_password_change no snapshot imutável em cache
         List<SimpleGrantedAuthority> authorities
 ) implements UserDetails {
 
@@ -29,6 +30,7 @@ public record AuthenticatedUserPrincipal(
                 usuario.getUsername(),
                 usuario.getName(),
                 usuario.isActivated(),
+                usuario.isForcePasswordChange(),
                 auths
         );
     }
