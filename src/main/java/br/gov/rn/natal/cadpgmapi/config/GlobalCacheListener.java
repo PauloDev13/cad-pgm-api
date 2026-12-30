@@ -3,10 +3,7 @@ package br.gov.rn.natal.cadpgmapi.config;
 import br.gov.rn.natal.cadpgmapi.entity.*;
 import br.gov.rn.natal.cadpgmapi.inventario.domain.entity.DescricaoCaracteristica;
 import br.gov.rn.natal.cadpgmapi.inventario.domain.entity.TipoMovel;
-import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.CategoriaDemanda;
-import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.Sala;
-import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.Subcategoria;
-import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.TipoServico;
+import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.*;
 import br.gov.rn.natal.cadpgmapi.notifications.SseNotificationService;
 import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
 import org.springframework.cache.CacheManager;
@@ -67,9 +64,11 @@ public class GlobalCacheListener {
         else if (entity instanceof Alias) {
             clearCaches(
                     CacheNames.ALIASES,
+                    CacheNames.AUXILIARES_PAGINADAS,
                     CacheNames.SERVIDORES,
-                    CacheNames.SERVIDORES, CacheNames.SERVIDORES_SELECT,
-                    CacheNames.SERVIDORES_EXCLUDED, CacheNames.SERVIDOR_EXCLUDED_BY_ID
+                    CacheNames.SERVIDORES_SELECT,
+                    CacheNames.SERVIDORES_EXCLUDED,
+                    CacheNames.SERVIDOR_EXCLUDED_BY_ID
             );
         }
         else if (entity instanceof Procurador) {
@@ -152,7 +151,7 @@ public class GlobalCacheListener {
                     CacheNames.AUXILIARES_PAGINADAS
             );
         }
-        // [ADICIONAR AQUI]: Invalidação unificada para Catálogo de Manutenção, Salas e Auxiliares de Inventário
+        // Invalidação unificada para Catálogo de Manutenção, Salas e Auxiliares de Inventário
         else if (entity instanceof CategoriaDemanda || entity instanceof Subcategoria || entity instanceof TipoServico) {
             clearCaches(
                     CacheNames.MANUTENCAO_CATEGORIAS_ATIVAS,
@@ -180,6 +179,10 @@ public class GlobalCacheListener {
                     CacheNames.INVENTARIO_CARACTERISTICAS_POR_TIPO,
                     CacheNames.INVENTARIO_AUXILIARES_PAGINADO
             );
+        }
+        // Invalida dashboard de manutenção sempre que um chamado for criado/atualizado/tramitado
+        else if (entity instanceof ChamadoManutencao) {
+            clearCaches(CacheNames.MANUTENCAO_DASHBOARD);
         }
     }
 
