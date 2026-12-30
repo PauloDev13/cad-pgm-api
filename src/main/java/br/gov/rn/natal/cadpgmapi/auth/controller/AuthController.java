@@ -5,6 +5,7 @@ import br.gov.rn.natal.cadpgmapi.audit.annotations.Auditable;
 import br.gov.rn.natal.cadpgmapi.audit.enums.AuditAction;
 import br.gov.rn.natal.cadpgmapi.auth.dto.request.ForceChangePasswordRequestDTO;
 import br.gov.rn.natal.cadpgmapi.auth.dto.request.LoginRequestDTO;
+import br.gov.rn.natal.cadpgmapi.auth.dto.request.ValidateResetTokenRequestDTO;
 import br.gov.rn.natal.cadpgmapi.auth.dto.response.LoginResponseDTO;
 import br.gov.rn.natal.cadpgmapi.auth.service.AuthService;
 import br.gov.rn.natal.cadpgmapi.dto.request.email.ForgotPasswordRequestDTO;
@@ -14,6 +15,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -94,17 +96,35 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
+    // Suporte simultâneo a POST (preferencial) e GET (retrocompatível com cad-pgm-front)
+    @PostMapping("/validate-reset-token")
+    @Operation(summary = "Validar token de redefinição de senha (POST seguro)",
+            description = "Valida o token de redefinição enviado no corpo JSON sem expô-lo em query string ou logs de acesso.")
+    public ResponseEntity<Void> validateResetTokenPost(@Valid @RequestBody ValidateResetTokenRequestDTO dto) {
+        passwordResetService.validateToken(dto.token());
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .header("Referrer-Policy", "no-referrer")
+                .build();
+    }
+
+    /**
+     * Mantido por retrocompatibilidade com cad-pgm-front (auth.service.ts:77).
+     * O token não contém mais o hash BCrypt e possui uso único (one-time-use) via SHA-256(jti).
+     */
     @GetMapping("/validate-reset-token")
-    @Operation(summary = "Validar token de redefinição de senha",
+    @Operation(summary = "Validar token de redefinição de senha (GET retrocompatível)",
             description = "Verifica se o token enviado pelo link do e-mail é válido, não expirou e não foi reutilizado.")
     public ResponseEntity<Void> validateResetToken(@RequestParam String token) {
-
         // Chama o serviço de validação.
         // Se houver erro (expirado, reuso, etc), o próprio Service lança a BusinessException
         // e o seu manipulador de erros global devolve o estado 400 pro frontend.
         passwordResetService.validateToken(token);
 
         // Se passar direto, retorna 200 OK sem corpo (Void)
-        return ResponseEntity.ok().build();
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .header("Referrer-Policy", "no-referrer")
+                .build();
     }
 }
