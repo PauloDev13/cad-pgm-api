@@ -266,7 +266,7 @@ public class ChamadoManutencaoService {
         if (chamado.getEstado().isFinalizado()) {
             throw new BusinessException("""
                     Não é possível alterar dados administrativos de
-                    um chamado que já se encontra %s
+                    um chamado que já se encontra %s.
                     """.formatted(chamado.getEstado().getRotulo()).strip()
             );
         }
@@ -301,7 +301,7 @@ public class ChamadoManutencaoService {
             if (chamado.getSubcategoria().isRequerTombamento() && tomboLimpo.isBlank()) {
                 throw new BusinessException("""
                         Para a subcategoria <strong>(%s)</strong>, é obrigatório 
-                        informaro número do tombo/patrimônio do móvel."
+                        informar número do tombo/patrimônio do móvel."
                         """.formatted(chamado.getSubcategoria().getNome()).strip()
 
                 );
