@@ -3,6 +3,7 @@ package br.gov.rn.natal.cadpgmapi.security;
 import br.gov.rn.natal.cadpgmapi.entity.Usuario;
 import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
 import com.auth0.jwt.JWT;
+import com.auth0.jwt.JWTVerifier;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.exceptions.JWTCreationException;
 import com.auth0.jwt.exceptions.JWTVerificationException;
@@ -11,84 +12,88 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 public class TokenService {
+    // Constantes de tipo de token e separação de domínio criptográfico
+    public static final String TOKEN_TYPE_ACCESS = "access";
+    public static final String TOKEN_TYPE_PASSWORD_RESET = "reset_password";
+    private static final String RESET_KEY_DOMAIN_LABEL = "cad-pgm-api:password-reset-v1";
 
-    // CORREÇÃO DE BUG: antes o placeholder era '@Value("{JWT_SECRET}")' — faltava o cifrão ('${...}').
-    // Nesse formato, o Spring NÃO resolvia a variável e injetava a STRING LITERAL "{JWT_SECRET}"
-    // como segredo do JWT (segredo fixo e público no código-fonte = tokens forjáveis).
-    // Agora lemos a propriedade 'api.security.token.secret', que está mapeada no application.yml
-    // e resolve a variável de ambiente JWT_SECRET (mesmo local onde o yml guarda a configuração).
-    @Value("${api.security.token.secret}")
-    private String secret;
-
-    private static final String ISSUER = "API Cad PGM";
-
-    // O Algorithm é pré-computado uma única vez (memoização) e reutilizado em todas as
-    // chamadas — antes era reconstruído a cada request, desperdiçando CPU/byte[].
-    private volatile Algorithm cachedAlgorithm;
+    private final JwtProperties jwtProperties;
+    private final Algorithm accessAlgorithm;
+    private final Algorithm resetAlgorithm;
+    private final JWTVerifier accessVerifier;
+    private final JWTVerifier resetVerifier;
 
     /**
-     *  Valida que o segredo JWT configurado possua entropia mínima de 256 bits (32 bytes).
+     * Inicialização imutável e fail-fast via JwtProperties (entropia >= 256 bits validada no boot).
+     * Pré-constrói Algorithm e JWTVerifier thread-safe eliminando volatile/synchronized e recriação por request.
      */
-    private Algorithm getHmacAlgorithm() {
-        Algorithm algorithm = cachedAlgorithm;
-        if (algorithm == null) {
-            synchronized (this) {
-                algorithm = cachedAlgorithm;
-                if (algorithm == null) {
-                    algorithm = buildHmacAlgorithm();
-                    cachedAlgorithm = algorithm;
-                }
-            }
-        }
-        return algorithm;
-    }
+    public TokenService(JwtProperties jwtProperties) {
+        this.jwtProperties = jwtProperties;
 
-    private Algorithm buildHmacAlgorithm() {
-        try {
-            byte[] keyBytes = MessageDigest.getInstance("SHA-256")
-                    .digest(secret.getBytes(StandardCharsets.UTF_8));
-            return Algorithm.HMAC256(keyBytes);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("Algoritmo SHA-256 indisponível para assinatura do JWT", e);
-        }
+        byte[] masterSecretBytes = jwtProperties.secretBytes();
+        this.accessAlgorithm = Algorithm.HMAC256(masterSecretBytes);
+        this.resetAlgorithm = Algorithm.HMAC256(deriveSubKey(masterSecretBytes, RESET_KEY_DOMAIN_LABEL));
+
+        this.accessVerifier = JWT.require(this.accessAlgorithm)
+                .withIssuer(jwtProperties.issuer())
+                .withAudience(jwtProperties.audience())
+                .withClaim("type", TOKEN_TYPE_ACCESS)
+                .build();
+
+        this.resetVerifier = JWT.require(this.resetAlgorithm)
+                .withIssuer(jwtProperties.issuer())
+                .withAudience(jwtProperties.audience())
+                .withClaim("type", TOKEN_TYPE_PASSWORD_RESET)
+                .withClaimPresence("jti")
+                .build();
     }
 
     public String generateToken(Usuario usuario) {
         try {
-            Algorithm algorithm = getHmacAlgorithm();
+            Instant now = Instant.now();
 
-            // 1. Transformamos as autoridades do Spring em uma lista de Strings simples
+            // Transformamos as autoridades do Spring em uma lista de Strings simples
             List<String> permissions = usuario.getAuthorities().stream()
                     .map(GrantedAuthority::getAuthority)
                     .toList();
 
             var builder =  JWT.create()
-                    .withIssuer(ISSUER)
+                    .withIssuer(jwtProperties.issuer())
+                    .withAudience(jwtProperties.audience())
                     .withSubject(usuario.getUsername())
+                    .withJWTId(UUID.randomUUID().toString())
+                    .withClaim("type", TOKEN_TYPE_ACCESS)
                     .withClaim("roles", permissions)
                     .withClaim("email", usuario.getEmail())
                     .withClaim("isForcePasswordChange", usuario.isForcePasswordChange())
                     .withIssuedAt(new Date())
-                    .withExpiresAt(generateExpirationDate());
-            // 2. Anexa a claim servidorId apenas se o usuário possuir vínculo funcional com Servidor
+                    .withIssuedAt(now)
+                    .withNotBefore(now)
+                    .withExpiresAt(now.plus(jwtProperties.accessTokenTtl()));
+            // Anexa a claim servidorId apenas se o usuário possuir vínculo funcional com Servidor
             Integer servidorId = usuario.getServidorId();
 
             if (servidorId != null) {
                 builder.withClaim("servidorId", servidorId);
             }
 
-            return builder.sign(algorithm);
+            return builder.sign(this.accessAlgorithm);
 
         } catch (JWTCreationException exception) {
             throw new RuntimeException("Erro ao gerar token JWT", exception);
@@ -97,51 +102,68 @@ public class TokenService {
 
     public DecodedJWT validateToken(String token) {
         try {
-            Algorithm algorithm = getHmacAlgorithm();
-            return JWT.require(algorithm)
-                    .withIssuer(ISSUER)
-                    .build()
-                    .verify(token);
+            return this.accessVerifier.verify(token);
         } catch (JWTVerificationException exception) {
             return null;
         }
     }
 
-    private Instant generateExpirationDate() {
-
-        return LocalDateTime.now().plusHours(4)
-                .toInstant(ZoneOffset.of("-03:00")
-                );
+    // Expõe TTL configurado para persistência sincronizada no banco
+    public Duration getPasswordResetTtl() {
+        return jwtProperties.passwordResetTtl();
     }
 
-    // GERA O TOKEN DE RECUPERAÇÃO
-    public String generatePasswordRecoveryToken(Usuario usuario) {
+    /**
+     * Gera o JWT de recuperação de senha SEM expor o hash BCrypt.
+     * - Assinado com subchave derivada exclusiva (resetAlgorithm) -> impossibilita Token Confusion.
+     * - Carrega 'jti' aleatório de 256 bits cuja versão SHA-256 é persistida na tabela password_reset_token.
+     * - Mantém claim 'username' para retrocompatibilidade com AuthStore.resetPassword() no cad-pgm-front.
+     */
+    public String generatePasswordRecoveryToken(Usuario usuario, String jti, Instant expiresAt) {
         try {
-            Algorithm algorithm = getHmacAlgorithm();
+            Instant now = Instant.now();
             return JWT.create()
-                    .withIssuer(ISSUER)
+                    .withIssuer(jwtProperties.issuer())
+                    .withAudience(jwtProperties.audience())
                     .withSubject(usuario.getEmail()) // Aqui o Subject é o e-mail
+                    .withJWTId(jti)
+                    .withClaim("type", TOKEN_TYPE_PASSWORD_RESET)
                     .withClaim("type", "reset_password") // Identifica que é um token de reset
                     .withClaim("hash", usuario.getPassword()) // O Truque: guardamos a senha atual
                     .withClaim("username", usuario.getUsername())
-                    .withExpiresAt(LocalDateTime.now().plusMinutes(30).toInstant(ZoneOffset.of("-03:00")))
-                    .sign(algorithm);
+                    .withIssuedAt(now)
+                    .withNotBefore(now)
+                    .withExpiresAt(expiresAt)
+                    .sign(this.resetAlgorithm);
         } catch (JWTCreationException exception) {
             throw new RuntimeException("Erro ao gerar token JWT de recuperação", exception);
         }
     }
 
-    // VALIDA E DECODIFICA O TOKEN DE RECUPERAÇÃO
+    /**
+     * Valida assinatura (subchave exclusiva de reset), iss, aud, type="reset_password", exp, nbf e presença de jti.
+     * A verificação de uso único (one-time-use) é concluída no PasswordResetService contra o banco.
+     */
     public DecodedJWT validateRecoveryToken(String token) {
         try {
-            Algorithm algorithm = getHmacAlgorithm();
-            return JWT.require(algorithm)
-                    .withIssuer(ISSUER)
-                    .withClaim("type", "reset_password") // Garante que não usem token de login aqui
-                    .build()
-                    .verify(token);
+            return this.resetVerifier.verify(token);
         } catch (JWTVerificationException exception) {
             throw new BusinessException("Token inválido ou expirado.");
+        }
+    }
+
+    /**
+     * MÉTODOS PRIVADOS
+     */
+
+     // Derivação determinística de subchave (domain separation via HMAC-SHA256) a partir do segredo mestre (>= 256 bits).
+    private static byte[] deriveSubKey(byte[] masterSecret, String label) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(masterSecret, "HmacSHA256"));
+            return mac.doFinal(label.getBytes(StandardCharsets.UTF_8));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("Falha ao derivar subchave HMAC-SHA256 para recuperação de senha.", e);
         }
     }
 }
