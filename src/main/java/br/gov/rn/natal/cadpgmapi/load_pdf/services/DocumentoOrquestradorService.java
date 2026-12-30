@@ -5,6 +5,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.List;
 
@@ -84,14 +86,12 @@ public class DocumentoOrquestradorService {
             throw new BusinessException("O arquivo '" + file.getOriginalFilename() + "' não é um PDF válido.");
         }
 
-        // 2. Regra de Negócio: Validação de Magic Numbers
-        byte[] header = new byte[4];
-        try {
-            file.getInputStream().read(header);
+        // try-with-resources + readNBytes(4) + charset explícito US_ASCII
+        try (InputStream is = file.getInputStream()) {
+            byte[] header = is.readNBytes(4);
+            String magicNumber = new String(header, StandardCharsets.US_ASCII);
 
-            String magicNumber = new String(header);
-
-            if (!magicNumber.equals("%PDF")) {
+            if (header.length < 4 || !"%PDF".equals(magicNumber)) {
                 throw new BusinessException(
                         "O arquivo '" + file.getOriginalFilename() + "' não é um PDF válido ou está corrompido."
                 );
