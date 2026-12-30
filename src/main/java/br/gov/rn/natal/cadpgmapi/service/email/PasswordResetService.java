@@ -146,8 +146,28 @@ public class PasswordResetService {
     @Transactional
     @Auditable(action = AuditAction.PASSWORD_RESET, entity = "Segurança")
     public void resetPassword(String token, String newPassword) {
-        // 1. Reutiliza a lógica de validação
-        Usuario user = validateToken(token);
+        // Consumo atômico one-time-use sem dependência de hash BCrypt
+        DecodedJWT jwt = tokenService.validateRecoveryToken(token);
+        String tokenHash = extractAndHashJti(jwt);
+        Instant now = Instant.now();
+
+        // UPDATE atômico previne reuso concorrente
+        int consumed = passwordResetTokenRepository.markAsUsedIfValid(tokenHash, now);
+
+        if (consumed == 0) {
+            throw new BusinessException(INVALID_OR_USED_TOKEN_MSG);
+        }
+
+        PasswordResetToken resetToken = passwordResetTokenRepository.findByTokenHash(tokenHash)
+                .orElseThrow(() -> new BusinessException(INVALID_OR_USED_TOKEN_MSG));
+
+        Usuario user = resetToken.getUsuario();
+
+        if (user == null || !user.isActivated()
+                || user.getEmail() == null
+                || !user.getEmail().equalsIgnoreCase(jwt.getSubject())) {
+            throw new BusinessException(INVALID_OR_USED_TOKEN_MSG);
+        }
 
         AuditContextHolder.setEntityName("Usuário");
         AuditContextHolder.setFriendlyId(user.getUsername());
@@ -155,27 +175,40 @@ public class PasswordResetService {
 
         // 2. Atualiza a senha corretamente
         user.setPassword(passwordEncoder.encode(newPassword.trim()));
+        user.setForcePasswordChange(false);
         usuarioRepository.save(user);
+
+        // Garante revogação de qualquer outro token pendente deste usuário
+        passwordResetTokenRepository.revokeAllActiveByUsuarioId(user.getId(), now);
 
         // Invalida cache de Chamado após commit reset de senha
         eventPublisher.publishEvent(new EntityChangeEvent(user));
     }
 
-    // Verifica se o token é válido - se não está expirado ou já foi usado para redefinir a senha
+    /**
+     * Valida assinatura JWT (subchave dedicada + exp + nbf) e existência ativa (não usada/não expirada)
+     * do hash SHA-256(jti) no banco de dados.
+     */
+    @Transactional(readOnly = true)
     public Usuario validateToken(String token) {
-        // Valida a assinatura e a expiração do JWT
+        // Validação contra password_reset_token sem claim 'hash' BCrypt
         DecodedJWT jwt = tokenService.validateRecoveryToken(token);
+        String tokenHash = extractAndHashJti(jwt);
+        Instant now = Instant.now();
 
-        String email = jwt.getSubject();
-        String oldHash = jwt.getClaim("hash").asString();
+        PasswordResetToken resetToken = passwordResetTokenRepository.findByTokenHash(tokenHash)
+                .orElseThrow(() -> new BusinessException(INVALID_OR_USED_TOKEN_MSG));
 
-        // Busca o usuário pelo e-mail contido no token
-        Usuario user = usuarioRepository.findByEmail(email)
-                .orElseThrow(() -> new BusinessException("Usuário não encontrado."));
+        if (!resetToken.isUsable(now)) {
+            throw new BusinessException(INVALID_OR_USED_TOKEN_MSG);
+        }
 
-        // VALIDAÇÃO DE REUSO
-        if (!user.getPassword().equals(oldHash)) {
-            throw new BusinessException("Este link de recuperação já foi utilizado ou é inválido.");
+        Usuario user = resetToken.getUsuario();
+
+        if (user == null || !user.isActivated()
+                || user.getEmail() == null
+                || !user.getEmail().equalsIgnoreCase(jwt.getSubject())) {
+            throw new BusinessException(INVALID_OR_USED_TOKEN_MSG);
         }
 
         return user; // Retorna o usuário validado
