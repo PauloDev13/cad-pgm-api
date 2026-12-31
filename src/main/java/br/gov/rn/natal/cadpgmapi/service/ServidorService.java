@@ -19,6 +19,8 @@ import br.gov.rn.natal.cadpgmapi.service.generic.BaseGenericService;
 import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.Predicate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -27,6 +29,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -39,6 +42,9 @@ import java.util.stream.Collectors;
 public class ServidorService extends BaseGenericService<
         Servidor, ServidorRequestDTO, ServidorResponseDTO, Integer> {
     // Variáveis
+    // Logger e TransactionTemplate para isolar I/O do MinIO de transações JPA
+    private static final Logger log = LoggerFactory.getLogger(ServidorService.class);
+
     private final ServidorRepository servidorRepository;
     private final SistemaRepository sistemaRepository;
     private final AliasRepository aliasRepository;
@@ -48,6 +54,7 @@ public class ServidorService extends BaseGenericService<
     private final StatusRepository statusRepository;
     private final EntityManager entityManager;
     private final UsuarioRepository usuarioRepository;
+    private final TransactionTemplate transactionTemplate;
 
     // Construtor
     public ServidorService(
@@ -59,7 +66,10 @@ public class ServidorService extends BaseGenericService<
             DocumentoStorageService storageService,
             SetorRepository setorRepository,
             EntityManager entityManager,
-            ApplicationEventPublisher eventPublisher, StatusRepository statusRepository, UsuarioRepository usuarioRepository
+            ApplicationEventPublisher eventPublisher,
+            StatusRepository statusRepository,
+            UsuarioRepository usuarioRepository,
+            TransactionTemplate transactionTemplate
     ){
         super(repository, mapper, eventPublisher);
         this.servidorRepository = repository;
@@ -71,6 +81,7 @@ public class ServidorService extends BaseGenericService<
         this.entityManager = entityManager;
         this.storageService = storageService;
         this.usuarioRepository = usuarioRepository;
+        this.transactionTemplate = transactionTemplate;
     }
 
     /*================================================================
@@ -463,36 +474,80 @@ public class ServidorService extends BaseGenericService<
             Integer servidorId,
             MultipartFile file
     ) throws IOException {
-        // 1. Valida se o servidor existe (procurando também entre os DESLIGADOS)
-        Servidor servidor = servidorRepository.findById(servidorId)
-                .orElseGet(() -> servidorRepository.getExcludedById(servidorId)
-                .orElseThrow(() -> new ResourceNotFoundException("Servidor não encontrado para o ID informado.")));
+        if (file == null || file.isEmpty()) {
+            throw new BusinessException("Nenhum arquivo de imagem foi selecionado.");
+        }
+
+        // 1. Valida Magic Numbers antes de abrir qualquer conexão com o banco
+        String formatoImagem = detectImageFormat(file);
+
+        // 2. Transação curta de leitura: valida existência e captura metadados (conexão liberada imediatamente)
+        record ServidorFotoSnapshot(String nome, String fotoAnterior) {}
+
+        ServidorFotoSnapshot snapshot = transactionTemplate.execute(status -> {
+            status.setRollbackOnly();
+
+            Servidor servidor = servidorRepository.findById(servidorId)
+                    .orElseGet(() -> servidorRepository.getExcludedById(servidorId)
+                            .orElseThrow(() -> new ResourceNotFoundException(
+                                    "Servidor não encontrado para o ID informado."))
+                    );
+            return new ServidorFotoSnapshot(servidor.getNome(), servidor.getPhotoPath());
+        });
+
+        // 3. I/O de rede FORA da transação JPA (nome único evita sobrescrever a foto anterior antes do commit)
+        String photoObjectName = "fotos/perfil-" + servidorId + "-"
+                + UUID.randomUUID().toString().substring(0, 8) + "." + formatoImagem;
+        // Salva no MinIO
+        storageService.upload(file, photoObjectName);
+
+        // 4. Transação curta de escrita no banco + compensação MinIO se falhar
+        try {
+            transactionTemplate.executeWithoutResult(status -> {
+                Servidor servidor = servidorRepository.findById(servidorId)
+                        .orElseGet(() -> servidorRepository.getExcludedById(servidorId)
+                                .orElseThrow(() -> new ResourceNotFoundException(
+                                        "Servidor não encontrado para o ID informado."
+                                )));
+                // Salva o caminho da foto no banco de dados, na tabela do Servidor
+                servidor.setPhotoPath(photoObjectName);
+                servidorRepository.save(servidor);
+
+                // Invalida cache de Chamado após commit upload de foto do servidor
+                this.eventPublisher.publishEvent(new EntityChangeEvent(servidor));
+            });
+        } catch (RuntimeException ex) {
+            try {
+                storageService.remove(photoObjectName);
+            } catch (Exception cleanupEx) {
+                log.warn("Falha ao remover objeto órfão '{}' do MinIO após rollback da foto do servidor {}: {}",
+                        photoObjectName, servidorId, cleanupEx.getMessage());
+            }
+            throw ex;
+        }
+
+        // 5. Remoção best-effort da foto antiga SOMENTE após commit garantido no banco (fora da transação)
+        if (snapshot != null && snapshot.fotoAnterior() != null
+                && !snapshot.fotoAnterior().isBlank()
+                && !snapshot.fotoAnterior().equals(photoObjectName)) {
+            try {
+                storageService.remove(snapshot.fotoAnterior());
+            } catch (Exception cleanupEx) {
+                log.warn("Não foi possível remover foto anterior '{}' do servidor {} no MinIO: {}",
+                        snapshot.fotoAnterior(), servidorId, cleanupEx.getMessage());
+            }
+        }
 
         // Isso garante que o log dirá exatamente de quem é a foto que foi alterada
         AuditContextHolder.setEntityName("Servidor");
-        AuditContextHolder.setFriendlyId(servidor.getNome());
-        AuditContextHolder.setLogDetalhes("Inclusão/Atualização da foto de perfil do servidor: "
-                + servidor.getNome());
-
-        // 2. Valida os Magic Numbers e devolve o formato REAL detectado nos bytes ("png" ou "jpg").
-        // ANTES: a extensão era extraída de file.getOriginalFilename() com
-        // 'substring(lastIndexOf("."))' — lançava StringIndexOutOfBoundsException em arquivos
-        // sem extensão e aceitava extensões forjadas (ex.: "foto.php"). Agora a extensão vem
-        // dos próprios bytes do arquivo, que é a fonte confiável após validar a assinatura.
-        String formatoImagem = detectImageFormat(file);
-
-        // 3. Monta o caminho no MinIO usando o formato detectado, sem depender do nome do arquivo
-        String photoObjectName = "fotos/perfil-" + servidorId + "." + formatoImagem;
-
-        // 4. Salva no MinIO (Usando o método de upload que vocês já têm)
-        storageService.upload(file, photoObjectName);
-
-        // 5. Salva o caminho da foto no banco de dados, na tabela do Servidor
-        servidor.setPhotoPath(photoObjectName);
-        servidorRepository.save(servidor);
-
-        // Invalida cache de Chamado após commit upload de foto do servidor
-        this.eventPublisher.publishEvent(new EntityChangeEvent(servidor));
+        AuditContextHolder.setFriendlyId(snapshot != null
+                ? snapshot.nome()
+                : String.valueOf(servidorId)
+        );
+        AuditContextHolder.setLogDetalhes("Inclusão/Atualização da foto de perfil do servidor: " + (snapshot != null
+                ? snapshot.nome()
+                : servidorId)
+        );
     }
 
     /* =====================================================
