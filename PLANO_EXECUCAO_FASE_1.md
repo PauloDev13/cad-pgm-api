@@ -1727,60 +1727,58 @@ public class SecurityConfig {
 - **Linhas originais:** `7 a 26`, `49 a 70`, `165 a 176`, `358 a 366`
 
 ##### ANTES (Código Atual — Trechos em `UsuarioService.java`)
+
 ```java
 // Linhas 7 a 25:
-import br.gov.rn.natal.cadpgmapi.auth.dto.response.AdminResetPasswordResponseDTO;
-import br.gov.rn.natal.cadpgmapi.auth.mappers.RegisterUserMapper;
-import br.gov.rn.natal.cadpgmapi.config.CacheNames;
-import br.gov.rn.natal.cadpgmapi.dto.request.UsuarioRegisterRequestDTO;
-import br.gov.rn.natal.cadpgmapi.dto.request.UsuarioRequestDTO;
-import br.gov.rn.natal.cadpgmapi.dto.response.ServidorComboDTO;
-import br.gov.rn.natal.cadpgmapi.dto.response.UsuarioRegisterResponseDTO;
-import br.gov.rn.natal.cadpgmapi.dto.response.UsuarioResponseDTO;
-import br.gov.rn.natal.cadpgmapi.dto.update.UsuarioUpdateDTO;
-import br.gov.rn.natal.cadpgmapi.entity.Servidor;
-import br.gov.rn.natal.cadpgmapi.entity.Usuario;
-import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
-import br.gov.rn.natal.cadpgmapi.exception.ForbiddenException;
+
 import br.gov.rn.natal.cadpgmapi.mapper.UsuarioMapper;
-import br.gov.rn.natal.cadpgmapi.mapper.UsuarioUpdateMapper;
 import br.gov.rn.natal.cadpgmapi.repository.ServidorRepository;
 import br.gov.rn.natal.cadpgmapi.repository.UsuarioRepository;
 
 // Linhas 50 a 69:
-    public static final String ADMIN_USERNAME = "pgmnet";
-    private static final SecureRandom random = new SecureRandom();
+public static final String ADMIN_USERNAME = "pgmnet";
+private static final SecureRandom random = new SecureRandom();
 
-    private final UsuarioRepository usuarioRepository;
-    private final ServidorRepository servidorRepository;
-    private final PasswordEncoder passwordEncoder;
+private final UsuarioRepository usuarioRepository;
+private final ServidorRepository servidorRepository;
+private final PasswordEncoder passwordEncoder;
 
-    public UsuarioService(
-            UsuarioRepository repository,
-            UsuarioMapper mapper,
-            ServidorRepository servidorRepository,
-            PasswordEncoder passwordEncoder,
-            ApplicationEventPublisher eventPublisher
-    ) { ... }
+public UsuarioService(
+        UsuarioRepository repository,
+        UsuarioMapper mapper,
+        ServidorRepository servidorRepository,
+        PasswordEncoder passwordEncoder,
+        ApplicationEventPublisher eventPublisher
+) { ...}
 
 // Linhas 165 a 175:
-        String temporaryPassword = generateRandomPassword(8);
-        existingUsuario.setPassword(passwordEncoder.encode(temporaryPassword));
-        existingUsuario.setForcePasswordChange(true);
-        repository.saveAndFlush(existingUsuario);
-        entityManager.refresh(existingUsuario);
-        eventPublisher.publishEvent(new EntityChangeEvent(existingUsuario));
+String temporaryPassword = generateRandomPassword(8);
+        existingUsuario.
+
+setPassword(passwordEncoder.encode(temporaryPassword));
+        existingUsuario.
+
+setForcePasswordChange(true);
+        repository.
+
+saveAndFlush(existingUsuario);
+        entityManager.
+
+refresh(existingUsuario);
+        eventPublisher.
+
+publishEvent(new EntityChangeEvent(existingUsuario));
 
 // Linhas 358 a 366:
-    private String generateRandomPassword(int length) {
-        String chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
+private String generateRandomPassword(int length) {
+    String chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
 
 //        SecureRandom random = new SecureRandom();
-        return random.ints(length, 0, chars.length())
-                .mapToObj(chars::charAt)
-                .map(Object::toString)
-                .collect(Collectors.joining());
-    }
+    return random.ints(length, 0, chars.length())
+            .mapToObj(chars::charAt)
+            .map(Object::toString)
+            .collect(Collectors.joining());
+}
 ```
 
 ##### DEPOIS (Código Refatorado — Trechos em `UsuarioService.java`)
