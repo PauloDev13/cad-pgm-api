@@ -34,6 +34,7 @@ public class ChamadoProtocoloGeneratorService {
         );
 
         Long sequencial = jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+
         if (sequencial == null || sequencial <= 0) {
             throw new IllegalStateException("Falha ao obter sequencial atômico para protocolo de manutenção.");
         }

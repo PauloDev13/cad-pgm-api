@@ -54,8 +54,7 @@ public class ChamadoManutencaoService {
     private final UsuarioRepository usuarioRepository;
     private final RequisicaoEcidadeService requisicaoEcidadeService;
     private final ApplicationEventPublisher eventPublisher;
-
-
+    private final ChamadoProtocoloGeneratorService protocoloGeneratorService;
 
     @Transactional
     @Auditable(action = AuditAction.INSERT, entity = "Chamado de Manutenção")
@@ -147,7 +146,8 @@ public class ChamadoManutencaoService {
             ));
         }
         // 5. Persistência do Chamado com os novos campos
-        String protocolo = gerarProtocoloUnico();
+        // Gera protocolo atômico no MariaDB sem synchronized (sem Virtual Thread Pinning)
+        String protocolo = protocoloGeneratorService.gerarProximoProtocolo();
 
         ChamadoManutencao chamado = ChamadoManutencao.builder()
                 .protocolo(protocolo)
@@ -504,7 +504,6 @@ public class ChamadoManutencaoService {
         return usuarioRepository.findUsuariosAptosAtribuicaoManutencao();
     }
 
-    // NOVO MÉTODO
     @Transactional(readOnly = true)
     public ResumoChamadosResponsavelResponseDTO obterResumoChamadosResponsavel() {
         AuthenticatedUserPrincipal principal = getUsuarioAutenticado();
@@ -763,7 +762,11 @@ public class ChamadoManutencaoService {
         return buscarDetalhes(id);
     }
 
-    // --- MÉTODOS AUXILIARES ---
+    /**
+     * MÉTODOS AUXILIARES PRIVADOS
+     */
+
+    // Busca o usuário autenticado
     private  AuthenticatedUserPrincipal getUsuarioAutenticado() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
 
@@ -781,10 +784,6 @@ public class ChamadoManutencaoService {
 
         throw new ForbiddenException("Usuário não autenticado no contexto de segurança.");
     }
-
-    /**
-     * MÉTODOS PRIVADOS
-     */
 
     // Verifica se o usuário possui autoridade 'admin' ou 'admin-daglc'
     private boolean possuiVisaoIrrrestritaFitla(AuthenticatedUserPrincipal usuario) {
@@ -811,12 +810,14 @@ public class ChamadoManutencaoService {
     }
 
     // Gera um número único para o registro de protocolo
-    private synchronized String gerarProtocoloUnico() {
+    /**
+     * private synchronized String gerarProtocoloUnico() {
         LocalDateTime agora = LocalDateTime.now();
         String dataBase = agora.format(DateTimeFormatter.ofPattern("yyyyMMdd"));
         long sequencialDia = chamadoRepository.countChamadosCriadosApos(LocalDate.now().atStartOfDay()) + 1;
         return String.format("MAN-%s-%04d", dataBase, sequencialDia);
     }
+     */
 
     /**
      * Valida as restrições de reatribuição de responsável (retorna HTTP 409 via BusinessException):
