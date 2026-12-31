@@ -3,6 +3,7 @@ package br.gov.rn.natal.cadpgmapi.manutencao.repository;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.ChamadoManutencao;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.enums.EstadoChamado;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.ItemAgrupadoDTO;
+import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.MetricasTempoProjection;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.ResumoChamadosResponsavelResponseDTO;
 import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.Page;
@@ -74,8 +75,8 @@ public interface ChamadoManutencaoRepository extends JpaRepository<ChamadoManute
 
     boolean existsBySalaId(Integer salaId);
 
-    @Query("SELECT COUNT(c) FROM ChamadoManutencao c WHERE c.criadoEm >= :inicioDoDia")
-    long countChamadosCriadosApos(@Param("inicioDoDia") LocalDateTime inicioDoDia);
+//    @Query("SELECT COUNT(c) FROM ChamadoManutencao c WHERE c.criadoEm >= :inicioDoDia")
+//    long countChamadosCriadosApos(@Param("inicioDoDia") LocalDateTime inicioDoDia);
 
     // --- AGREGADOS DO DASHBOARD ---
     @Query("""
@@ -117,4 +118,45 @@ public interface ChamadoManutencaoRepository extends JpaRepository<ChamadoManute
         GROUP BY c.estado
     """)
     List<ItemAgrupadoDTO> aggregateVolumePorEstado(@Param("inicio") LocalDateTime inicio, @Param("fim") LocalDateTime fim);
+
+    // Agregação O(1) de tempos médios direto no MariaDB
+    // TIMESTAMPDIFF(HOUR, inicio, fim) reproduz exatamente a semântica inteira de Duration.between(inicio, fim).toHours().
+    // Quando não há chamados elegíveis no período, AVG(...) retorna NULL e COALESCE(SUM(...), 0) retorna 0.
+    @Query(value = """
+        SELECT
+            AVG(
+                CASE
+                    WHEN c.atribuido_em IS NOT NULL
+                         AND (c.cancelado_em IS NULL OR c.cancelado_em > c.atribuido_em)
+                    THEN TIMESTAMPDIFF(HOUR, c.criado_em, c.atribuido_em)
+                END
+            ) AS mediaRespostaHoras,
+            COALESCE(SUM(
+                CASE
+                    WHEN c.atribuido_em IS NOT NULL
+                         AND (c.cancelado_em IS NULL OR c.cancelado_em > c.atribuido_em)
+                    THEN 1 ELSE 0
+                END
+            ), 0) AS qtdChamadosTempoResposta,
+            AVG(
+                CASE
+                    WHEN c.concluido_em IS NOT NULL
+                         AND c.estado = 'CONCLUIDO'
+                    THEN TIMESTAMPDIFF(HOUR, c.criado_em, c.concluido_em)
+                END
+            ) AS mediaResolucaoHoras,
+            COALESCE(SUM(
+                CASE
+                    WHEN c.concluido_em IS NOT NULL
+                         AND c.estado = 'CONCLUIDO'
+                    THEN 1 ELSE 0
+                END
+            ), 0) AS qtdChamadosTempoResolucao
+        FROM chamado_manutencao c
+        WHERE c.criado_em BETWEEN :inicio AND :fim
+    """, nativeQuery = true)
+    MetricasTempoProjection calcularMetricasTempoNoPeriodo(
+            @Param("inicio") LocalDateTime inicio,
+            @Param("fim") LocalDateTime fim
+    );
 }
