@@ -10,8 +10,10 @@ import br.gov.rn.natal.cadpgmapi.load_pdf.dtos.DocumentoResponseDTO;
 import br.gov.rn.natal.cadpgmapi.load_pdf.entities.ServidorDocumento;
 import br.gov.rn.natal.cadpgmapi.load_pdf.repositories.ServidorDocumentoRepository;
 import br.gov.rn.natal.cadpgmapi.repository.ServidorRepository;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -19,46 +21,71 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 public class ServidorDocumentoService {
 
     private final ServidorDocumentoRepository documentoRepository;
     private final ServidorRepository servidorRepository;
     private final DocumentoStorageService storageService;
+    private final TransactionTemplate transactionTemplate;
 
     // Construtor
     public ServidorDocumentoService(
             ServidorDocumentoRepository documentoRepository,
             ServidorRepository servidorRepository,
-            DocumentoStorageService storageService) {
+            DocumentoStorageService storageService,
+            TransactionTemplate transactionTemplate)
+    {
         this.documentoRepository = documentoRepository;
         this.servidorRepository = servidorRepository;
         this.storageService = storageService;
+        this.transactionTemplate = transactionTemplate;
     }
 
-    @Transactional
     @Auditable(action = AuditAction.INSERT, entity = "Documento Servidor")
     public void attachDocument(Integer servidorId, MultipartFile file, String clearName) throws IOException {
-        Servidor servidor = servidorRepository.findById(servidorId)
-                .orElseThrow(() -> new ResourceNotFoundException("Servidor não encontrado"));
+        // 1. Transação curta de leitura: valida existência do servidor e captura nome para auditoria
+        String servidorNome = transactionTemplate.execute(status -> {
+            status.setRollbackOnly();
 
-        // 1. "Fofoca" para o Auditoria o que está acontecendo
-        AuditContextHolder.setEntityName("Documento");
-        AuditContextHolder.setFriendlyId(servidor.getNome());
-        AuditContextHolder.setLogDetalhes("DOCUMENTO ANEXADO: " + clearName);
+            Servidor servidor = servidorRepository.findById(servidorId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Servidor não encontrado"));
+            return servidor.getNome();
+        });
 
+        // 2. Upload no MinIO FORA de transação JPA
         String objectName = servidorId + "/" + UUID.randomUUID() + "-" + clearName;
         storageService.upload(file, objectName);
 
-        ServidorDocumento document = ServidorDocumento.builder()
-                .servidor(servidor)
-                .originalName(clearName)
-                .objectName(objectName)
-                .contentType(file.getContentType())
-                .bytesSize(file.getSize())
-                .build();
+        // 3. Transação curta de escrita no banco + compensação MinIO em caso de rollback
+        try {
+            transactionTemplate.executeWithoutResult(status -> {
+                Servidor servidorRef = servidorRepository.getReferenceById(servidorId);
+                ServidorDocumento document = ServidorDocumento.builder()
+                        .servidor(servidorRef)
+                        .originalName(clearName)
+                        .objectName(objectName)
+                        .contentType(file.getContentType())
+                        .bytesSize(file.getSize())
+                        .build();
+                documentoRepository.save(document);
+            });
+        } catch (RuntimeException ex) {
+            try {
+                storageService.remove(objectName);
+            } catch (Exception cleanupEx) {
+                log.warn("Falha ao remover documento órfão '{}' do MinIO após rollback para servidor {}: {}",
+                        objectName, servidorId, cleanupEx.getMessage());
+            }
+            throw ex;
+        }
 
-        documentoRepository.save(document);
+        // 4. Alimenta contexto de auditoria (@AfterReturning)
+        AuditContextHolder.setEntityName("Documento");
+        AuditContextHolder.setFriendlyId(servidorNome);
+        AuditContextHolder.setLogDetalhes("DOCUMENTO ANEXADO: " + clearName);
+
     }
 
     @Transactional(readOnly = true)
@@ -73,19 +100,34 @@ public class ServidorDocumentoService {
                 .toList();
     }
 
-    @Transactional
     @Auditable(action = AuditAction.DELETE, entity = "Documento Servidor")
     public void deleteDocument(Integer documentId) throws IOException {
-        ServidorDocumento documento = documentoRepository.findById(documentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Documento não encontrado"));
+        record DocumentoExcluidoSnapshot(String servidorNome, String originalName, String objectName) {}
 
-        // 2. Prepara o log antes de excluir
+        DocumentoExcluidoSnapshot snapshot = transactionTemplate.execute(status -> {
+            ServidorDocumento documento = documentoRepository.findById(documentId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Documento não encontrado"));
+            DocumentoExcluidoSnapshot info = new DocumentoExcluidoSnapshot(
+                    documento.getServidor().getNome(),
+                    documento.getOriginalName(),
+                    documento.getObjectName()
+            );
+            documentoRepository.delete(documento);
+            return info;
+        });
+
+        // Remove arquivo físico do MinIO FORA da transação JPA
+        try {
+            storageService.remove(snapshot.objectName());
+        } catch (Exception ex) {
+            log.error("Registro do documento {} removido do banco, mas falhou exclusão do objeto '{}' no MinIO: {}",
+                    documentId, snapshot.objectName(), ex.getMessage(), ex);
+        }
+
+        // Prepara o log da auditoria antes de excluir
         AuditContextHolder.setEntityName("Documento");
-        AuditContextHolder.setFriendlyId(documento.getServidor().getNome());
-        AuditContextHolder.setLogDetalhes("DOCUMENTO EXCLUÍDO: " + documento.getOriginalName());
-
-        storageService.remove(documento.getObjectName());
-        documentoRepository.delete(documento);
+        AuditContextHolder.setFriendlyId(snapshot.servidorNome());
+        AuditContextHolder.setLogDetalhes("DOCUMENTO EXCLUÍDO: " + snapshot.originalName());
     }
 
     // Link
