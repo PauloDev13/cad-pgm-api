@@ -19,10 +19,12 @@ import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.Sala;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.enums.AndarCodigo;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.SalaRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -31,6 +33,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class InventarioService {
@@ -40,6 +43,7 @@ public class InventarioService {
     private final DescricaoCaracteristicaService descricaoService;
     private final SalaRepository salaRepository;
     private final DocumentoStorageService storageService;
+    private final TransactionTemplate transactionTemplate;
 
     // ==========================================
     //           CONSULTAS & FILTROS
@@ -186,46 +190,66 @@ public class InventarioService {
     //           GESTÃO DE FOTOS NO MinIO
     // ==========================================
 
-    @Transactional
     @Auditable(action = AuditAction.UPDATE, entity = "Inventário de Mobiliário")
     public void uploadFoto(Integer id, MultipartFile file) throws IOException {
         if (file == null || file.isEmpty()) {
             throw new BusinessException("Nenhum arquivo de imagem foi selecionado.");
         }
 
-        Inventario item = obterEntidadePorId(id);
-        String fotoAnterior = item.getFotoPath();
-
-        // Valida Magic Numbers para JPG ou PNG
+        // Valida Magic Numbers antes de abrir conexão com o banco
         String formatoImagem = detectarFormatoImagem(file);
 
-        // Se já existia foto anterior, remove do MinIO antes de salvar a nova
-        if (item.getFotoPath() != null && !item.getFotoPath().isBlank()) {
+        // Transação curta de leitura: valida existência e captura tombo e foto anterior
+        record ItemFotoSnapshot(String numeroTombo, String fotoAnterior) {}
+
+        ItemFotoSnapshot snapshot = transactionTemplate.execute(status -> {
+            status.setRollbackOnly();
+            Inventario item = obterEntidadePorId(id);
+            return new ItemFotoSnapshot(item.getNumeroTombo(), item.getFotoPath());
+        });
+
+        // Monta path único e executa UPLOAD NO MinIO PRIMEIRO (foto anterior permanece intacta se falhar!)
+        assert snapshot != null;
+        String objectName = String.format("inventario/fotos/%s-%s.%s",
+                snapshot.numeroTombo().replaceAll("[^a-zA-Z0-9_-]", "_"),
+                UUID.randomUUID().toString().substring(0, 8),
+                formatoImagem);
+        storageService.upload(file, objectName);
+
+        // 4. Transação curta de escrita no banco + compensação MinIO se o commit falhar
+        try {
+            transactionTemplate.executeWithoutResult(status -> {
+                Inventario item = obterEntidadePorId(id);
+                item.setFotoPath(objectName);
+                inventarioRepository.save(item);
+            });
+        } catch (RuntimeException ex) {
             try {
-                storageService.remove(item.getFotoPath());
-            } catch (Exception ignored) {
-                // Não interrompe o fluxo caso o arquivo antigo não exista mais fisicamente no bucket
+                storageService.remove(objectName);
+            } catch (Exception cleanupEx) {
+                log.warn("Falha ao remover objeto órfão '{}' do MinIO após rollback no item {}: {}",
+                        objectName, id, cleanupEx.getMessage());
+            }
+            throw ex;
+        }
+
+        // Remove a foto anterior do MinIO SOMENTE após o novo path estar confirmado no banco
+        String fotoAnterior = snapshot.fotoAnterior();
+        if (fotoAnterior != null && !fotoAnterior.isBlank() && !fotoAnterior.equals(objectName)) {
+            try {
+                storageService.remove(fotoAnterior);
+            } catch (Exception cleanupEx) {
+                log.warn("Não foi possível remover foto antiga '{}' do item {} no MinIO: {}",
+                        fotoAnterior, id, cleanupEx.getMessage());
             }
         }
 
-        // Monta path organizado por tombamento e UUID
-        String objectName = String.format("inventario/fotos/%s-%s.%s",
-                item.getNumeroTombo().replaceAll("[^a-zA-Z0-9_-]", "_"),
-                UUID.randomUUID().toString().substring(0, 8),
-                formatoImagem);
-
-        // Upload no MinIO
-        storageService.upload(file, objectName);
-
-        // Atualiza entidade com o path persistido
-        item.setFotoPath(objectName);
-        inventarioRepository.save(item);
-
-        AuditContextHolder.setFriendlyId(item.getNumeroTombo());
+        // Registra detalhes para auditoria (@Auditable)
+        AuditContextHolder.setFriendlyId(snapshot.numeroTombo());
         AuditContextHolder.setLogDetalhes(String.format(
                 "ATUALIZAÇÃO DE FOTO: %s foto do bem '%s'. [fotoPath: de '%s' para '%s']",
                 (fotoAnterior == null || fotoAnterior.isBlank()) ? "Inclusão de" : "Substituição de",
-                item.getNumeroTombo(),
+                snapshot.numeroTombo(),
                 (fotoAnterior == null || fotoAnterior.isBlank()) ? "Vazio" : fotoAnterior,
                 objectName
         ));
@@ -239,27 +263,52 @@ public class InventarioService {
 
     @Transactional
     @Auditable(action = AuditAction.UPDATE, entity = "Inventário de Mobiliário")
-    public void removerFoto(Integer id) throws IOException {
-        Inventario item = obterEntidadePorId(id);
-        String fotoAnterior = item.getFotoPath();
+    public void removerFoto(Integer id) {
+        // Transação curta: limpa referência no banco primeiro (evita referência quebrada caso MinIO oscile)
+        record RemocaoFotoSnapshot(String numeroTombo, String fotoAnterior) {}
 
-        if (item.getFotoPath() != null) {
-            storageService.remove(item.getFotoPath());
+        RemocaoFotoSnapshot snapshot = transactionTemplate.execute(status -> {
+            Inventario item = obterEntidadePorId(id);
+            String fotoAnterior = item.getFotoPath();
+            if (fotoAnterior == null || fotoAnterior.isBlank()) {
+                return null;
+            }
             item.setFotoPath(null);
             inventarioRepository.save(item);
+            return new RemocaoFotoSnapshot(item.getNumeroTombo(), fotoAnterior);
+        });
 
-            AuditContextHolder.setFriendlyId(item.getNumeroTombo());
-            AuditContextHolder.setLogDetalhes(String.format(
-                    "REMOÇÃO DE FOTO: Foto do bem '%s' removida do MinIO. [fotoPath: de '%s' para 'Vazio']",
-                    item.getNumeroTombo(),
-                    fotoAnterior
-            ));
+        if (snapshot == null) {
+            return;
         }
+
+        // Remove arquivo físico do 'MinIO' FORA da transação JPA
+        try {
+            storageService.remove(snapshot.fotoAnterior());
+        } catch (Exception ex) {
+            log.error("Referência da foto '{}' removida do banco (item {}), mas falhou remoção física no MinIO: {}",
+                    snapshot.fotoAnterior(), id, ex.getMessage(), ex);
+        }
+
+        AuditContextHolder.setFriendlyId(snapshot.numeroTombo());
+        AuditContextHolder.setLogDetalhes(String.format(
+                    "REMOÇÃO DE FOTO: Foto do bem '%s' removida do MinIO. [fotoPath: de '%s' para 'Vazio']",
+                    snapshot.numeroTombo(),
+                    snapshot.fotoAnterior()
+        ));
     }
 
-    // ==========================================
-    //           VALIDAÇÕES INTERNAS
-    // ==========================================
+    @Transactional(readOnly = true)
+    public Inventario obterEntidadePorId(Integer id) {
+        return inventarioRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Item de inventário não encontrado para o ID: " + id));
+    }
+
+    /**
+     * ==================================================
+     * MÉTODOS AUXILIARES PRIVADOS - VALIDAÇÕES INTERNAS
+     * ==================================================
+     */
 
     private void validarConsistenciaTipoEDescricao(TipoMovel tipo, DescricaoCaracteristica desc) {
         if (!desc.getTipoMovel().getId().equals(tipo.getId())) {
@@ -289,20 +338,20 @@ public class InventarioService {
                 .orElseThrow(() -> new ResourceNotFoundException("Sala não encontrada para o ID: " + salaId));
     }
 
-    @Transactional(readOnly = true)
-    public Inventario obterEntidadePorId(Integer id) {
-        return inventarioRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Item de inventário não encontrado para o ID: " + id));
-    }
-
     private String detectarFormatoImagem(MultipartFile file) throws IOException {
-        byte[] header = new byte[4];
+        byte[] header;
         try (InputStream is = file.getInputStream()) {
-            is.read(header);
+            header = is.readNBytes(4);
+        }
+
+        if (header.length < 3) {
+            throw new BusinessException("Formato de arquivo inválido. Apenas imagens JPG ou PNG são permitidas.");
         }
 
         // Assinatura PNG: 89 50 4E 47
-        if (header[0] == (byte) 0x89 && header[1] == (byte) 0x50 && header[2] == (byte) 0x4E && header[3] == (byte) 0x47) {
+        if (header.length >= 4
+                && header[0] == (byte) 0x89 && header[1] == (byte) 0x50
+                && header[2] == (byte) 0x4E && header[3] == (byte) 0x47) {
             return "png";
         }
         // Assinatura JPEG: FF D8 FF
