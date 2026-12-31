@@ -65,7 +65,9 @@ public class AuthController {
 
     @PostMapping("/forgot-password")
     @Operation(summary = "Solicitar recuperação de senha",
-            description = "Envia um link de redefinição para o e-mail informado (se existir). Retorna sempre 200 OK.")
+            description = "Valida se o e-mail está cadastrado e ativo; em caso positivo, envia o link de redefinição "
+                        + "preferencialmente para o e-mail institucional (ou pessoal, na ausência do institucional). "
+                        + "Retorna 404 se o e-mail não constar na base.")
     public ResponseEntity<String> forgotPassword(
             @Valid @RequestBody ForgotPasswordRequestDTO dto,
             @RequestHeader(value = "Origin", required = false) String origin ) {
@@ -73,7 +75,9 @@ public class AuthController {
         passwordResetService.requestEmailRecovery(dto.email(), origin);
 
         // Retorno genérico de sucesso (independente de ter achado no banco ou não)
-        return ResponseEntity.ok("Se o e-mail existir em nossa base, um link de recuperação foi enviado.");
+        return ResponseEntity.ok(
+                "Link de redefinição enviado com sucesso! Consulte preferencialmente o seu e-mail institucional. "
+                + "Caso não possua e-mail institucional cadastrado, verifique o seu e-mail pessoal informado.");
     }
 
     @PostMapping("/reset-password")

@@ -3,6 +3,7 @@ package br.gov.rn.natal.cadpgmapi.service.email;
 import br.gov.rn.natal.cadpgmapi.audit.AuditContextHolder;
 import br.gov.rn.natal.cadpgmapi.audit.annotations.Auditable;
 import br.gov.rn.natal.cadpgmapi.audit.enums.AuditAction;
+import br.gov.rn.natal.cadpgmapi.audit.services.AuditService;
 import br.gov.rn.natal.cadpgmapi.entity.PasswordResetToken;
 import br.gov.rn.natal.cadpgmapi.entity.Usuario;
 import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
@@ -34,7 +35,7 @@ import java.util.*;
 public class PasswordResetService {
 
     private static final Logger log = LoggerFactory.getLogger(PasswordResetService.class);
-    // REFATORAÇÃO: Início - Instância compartilhada thread-safe de SecureRandom (256 bits para jti)
+    // Instância compartilhada thread-safe de SecureRandom (256 bits para jti)
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final int JTI_RANDOM_BYTES = 32;
     private static final String INVALID_OR_USED_TOKEN_MSG = "Este link de recuperação já foi utilizado ou é inválido.";
@@ -46,6 +47,7 @@ public class PasswordResetService {
     private final TokenService tokenService;
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher eventPublisher;
+    private final AuditService auditService;
     private final List<String> allowedFrontendOrigins;
     private final String primaryFrontendUrl;
 
@@ -58,6 +60,7 @@ public class PasswordResetService {
             TokenService tokenService,
             PasswordEncoder passwordEncoder,
             ApplicationEventPublisher eventPublisher,
+            AuditService auditService,
             @Value("${app.frontend.urls}") List<String> configuredFrontendUrls
     ) {
         this.usuarioRepository = usuarioRepository;
@@ -67,6 +70,7 @@ public class PasswordResetService {
         this.tokenService = tokenService;
         this.passwordEncoder = passwordEncoder;
         this.eventPublisher = eventPublisher;
+        this.auditService = auditService;
         this.allowedFrontendOrigins = configuredFrontendUrls == null
                 ? List.of()
                 : configuredFrontendUrls.stream()
@@ -84,24 +88,18 @@ public class PasswordResetService {
 
     @Auditable(action = AuditAction.PASSWORD_RECOVERY, entity = "Segurança")
     public void requestEmailRecovery(String email, String origin) {
-        RecoveryEmailDispatch dispatch = transactionTemplate.execute(status -> {
-            Optional<Usuario> userOpt = usuarioRepository.findByEmail(email.trim());
+        String normalizedEmail = email.trim();
+
+        RecoveryDispatchResult result = transactionTemplate.execute(status -> {
+            Optional<Usuario> userOpt = usuarioRepository.findByEmail(normalizedEmail);
 
             if (userOpt.isEmpty()) {
-                AuditContextHolder.setEntityName("Segurança");
-                AuditContextHolder.setFriendlyId("N/A");
-                AuditContextHolder.setLogDetalhes(
-                        "Solicitação de recuperação de senha ignorada: e-mail não localizado na base.");
-                return null;
+                return new RecoveryDispatchResult.NotFound();
             }
 
             Usuario user = userOpt.get();
             if (!user.isActivated()) {
-                AuditContextHolder.setEntityName("Segurança");
-                AuditContextHolder.setFriendlyId(user.getUsername());
-                AuditContextHolder.setLogDetalhes(
-                        "Solicitação de recuperação de senha ignorada: conta desativada.");
-                return null;
+                return new RecoveryDispatchResult.InactiveAccount(user.getUsername());
             }
 
             Instant now = Instant.now();
@@ -117,30 +115,54 @@ public class PasswordResetService {
                     .expiresAt(expiresAt)
                     .createdAt(now)
                     .build();
+
             passwordResetTokenRepository.save(resetTokenEntity);
 
             String jwtToken = tokenService.generatePasswordRecoveryToken(user, rawJti, expiresAt);
 
             AuditContextHolder.setEntityName("Usuário");
             AuditContextHolder.setFriendlyId(user.getUsername());
-            AuditContextHolder.setLogDetalhes("Link para recuperação de senha enviado para o e-mail: " + user.getEmail());
+            AuditContextHolder.setLogDetalhes(
+                    "Link para recuperação de senha enviado para o e-mail de destino: " + user.getEmail()
+                            + " (solicitado com: " + normalizedEmail + ")"
+            );
 
-            return new RecoveryEmailDispatch(user.getEmail(), buildRecoveryUrl(jwtToken, origin));
+            return new RecoveryDispatchResult.ReadyToSend(user.getEmail(), buildRecoveryUrl(jwtToken, origin));
         });
 
-        if (dispatch == null) {
-            return;
+        // Trata cada desfecho FORA da transação JPA (zero retenção/aninhamento de conexão do HikariCP)
+        switch (Objects.requireNonNull(result)) {
+            case RecoveryDispatchResult.NotFound() -> {
+                auditService.saveLog(
+                        AuditAction.PASSWORD_RECOVERY,
+                        "Segurança",
+                        "N/A",
+                        "ANÔNIMO",
+                        "Solicitação de recuperação de senha recusada: e-mail não localizado na base " +
+                                "(" + normalizedEmail + ")."
+                );
+                throw new ResourceNotFoundException(
+                        "O e-mail informado não está cadastrado na base de dados. "
+                                + "Verifique o endereço digitado ou procure o Administrador do sistema."
+                );
+            }
+            case RecoveryDispatchResult.InactiveAccount(String username) -> {
+                auditService.saveLog(
+                        AuditAction.PASSWORD_RECOVERY,
+                        "Segurança",
+                        username,
+                        username,
+                        "Solicitação de recuperação de senha recusada: conta desativada."
+                );
+                throw new BusinessException(
+                        "A conta vinculada ao e-mail informado encontra-se inativa. "
+                                + "Procure o Administrador do sistema."
+                );
+            }
+            case RecoveryDispatchResult.ReadyToSend(String recipientEmail, String recoveryUrl) ->
+                // Envio SMTP executado FORA da transação JPA
+                    emailService.sendEmailRecovery(recipientEmail, recoveryUrl);
         }
-
-        // Envio SMTP executado FORA da transação JPA (zero retenção de conexão do HikariCP)
-        emailService.sendEmailRecovery(dispatch.recipientEmail(), dispatch.recoveryUrl());
-
-    }
-
-    // constrói a URL de recuperação de senhas
-    private String buildRecoveryUrl(String token, String origin) {
-        String safeOrigin = resolveSafeOrigin(origin);
-        return safeOrigin + "/auth/redefinir-senha?token=" + token;
     }
 
     @Transactional
@@ -218,9 +240,22 @@ public class PasswordResetService {
      * NÉTODOS PRIVADOS
      */
 
-    // Utilitários internos de jti aleatório e SHA-256
-    private record RecoveryEmailDispatch(String recipientEmail, String recoveryUrl) {}
+    // Sealed interface tipando os 3 desfechos possíveis da busca de recuperação
+    private sealed interface RecoveryDispatchResult {
+        record NotFound() implements RecoveryDispatchResult {}
+        record InactiveAccount(String username) implements RecoveryDispatchResult {}
+        record ReadyToSend(String recipientEmail, String recoveryUrl) implements RecoveryDispatchResult {}
+    }
 
+    // constrói a URL de recuperação de senhas
+    private String buildRecoveryUrl(String token, String origin) {
+        String safeOrigin = resolveSafeOrigin(origin);
+        return safeOrigin + "/auth/redefinir-senha?token=" + token;
+    }
+
+//    private record RecoveryEmailDispatch(String recipientEmail, String recoveryUrl) {}
+
+    // Utilitários internos de jti aleatório e SHA-256
     private static String generateRandomJti() {
         byte[] bytes = new byte[JTI_RANDOM_BYTES];
         SECURE_RANDOM.nextBytes(bytes);
