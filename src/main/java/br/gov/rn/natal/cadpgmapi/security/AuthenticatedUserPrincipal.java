@@ -1,7 +1,7 @@
 package br.gov.rn.natal.cadpgmapi.security;
 
 import br.gov.rn.natal.cadpgmapi.entity.Usuario;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.NonNull;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -35,7 +35,7 @@ public record AuthenticatedUserPrincipal(
         );
     }
 
-    @NotNull
+    @NonNull
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
         return authorities;
@@ -46,7 +46,7 @@ public record AuthenticatedUserPrincipal(
         return null; // Nunca expõe nem armazena hash de senha no cache de filtro JWT
     }
 
-    @NotNull
+    @NonNull
     @Override
     public String getUsername() {
         return userName;

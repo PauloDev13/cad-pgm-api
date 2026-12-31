@@ -3,7 +3,7 @@ package br.gov.rn.natal.cadpgmapi.repository;
 import br.gov.rn.natal.cadpgmapi.dto.response.ServidorComboDTO;
 import br.gov.rn.natal.cadpgmapi.entity.Usuario;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.ResponsavelComboResponseDTO;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -23,15 +23,15 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer>, JpaS
     @EntityGraph(attributePaths = {"permissions", "servidor"})
     Optional<Usuario> findByUserName(String login);
 
-    @NotNull
+    @NonNull
     @Override
     @EntityGraph(attributePaths = {"permissions", "servidor"})
-    Optional<Usuario> findById(@NotNull Integer id);
+    Optional<Usuario> findById(@NonNull Integer id);
 
-    @NotNull
+    @NonNull
     @Override
     @EntityGraph(attributePaths = {"permissions", "servidor"})
-    Page<Usuario> findAll(@NotNull Specification<Usuario> spec, @NotNull Pageable pageable);
+    Page<Usuario> findAll(@NonNull Specification<Usuario> spec, @NonNull Pageable pageable);
 
     @Query("""
         SELECT u FROM Usuario u

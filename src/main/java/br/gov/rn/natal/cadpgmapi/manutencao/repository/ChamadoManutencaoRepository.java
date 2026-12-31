@@ -4,7 +4,7 @@ import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.ChamadoManutencao;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.enums.EstadoChamado;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.ItemAgrupadoDTO;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.ResumoChamadosResponsavelResponseDTO;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -59,7 +59,7 @@ public interface ChamadoManutencaoRepository extends JpaRepository<ChamadoManute
     })
     Page<ChamadoManutencao> findBySolicitanteId(Integer solicitanteId, Pageable pageable);
 
-    @NotNull
+    @NonNull
     @Override
     @EntityGraph(attributePaths = {
             "solicitante",
@@ -70,7 +70,7 @@ public interface ChamadoManutencaoRepository extends JpaRepository<ChamadoManute
             "categoria",
             "tipoServico"
     })
-    Page<ChamadoManutencao> findAll(@NotNull Specification<ChamadoManutencao> spec, @NotNull Pageable pageable);
+    Page<ChamadoManutencao> findAll(@NonNull Specification<ChamadoManutencao> spec, @NonNull Pageable pageable);
 
     boolean existsBySalaId(Integer salaId);
 

@@ -1,7 +1,7 @@
 package br.gov.rn.natal.cadpgmapi.manutencao.repository;
 
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.Subcategoria;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -20,10 +20,10 @@ public interface SubcategoriaRepository extends JpaRepository<Subcategoria, Inte
     @EntityGraph(attributePaths = {"categoria"})
     Page<Subcategoria> findByCategoriaId(Integer categoriaId, Pageable pageable);
 
-    @NotNull
+    @NonNull
     @Override
     @EntityGraph(attributePaths = {"categoria"})
-    Page<Subcategoria> findAll(@NotNull Pageable pageable);
+    Page<Subcategoria> findAll(@NonNull Pageable pageable);
 
     boolean existsByCategoriaIdAndNomeIgnoreCase(Integer categoriaId, String nome);
     boolean existsByCategoriaIdAndNomeIgnoreCaseAndIdNot(Integer categoriaId, String nome, Integer id);

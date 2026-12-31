@@ -70,7 +70,7 @@ public class ServidorDocumentoService {
                         doc.getBytesSize(),
                         doc.getDataUpload()
                 ))
-                .collect(Collectors.toList());
+                .toList();
     }
 
     @Transactional

@@ -1,6 +1,6 @@
 package br.gov.rn.natal.cadpgmapi.config;
 
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.NonNull;
 import org.springframework.cache.interceptor.KeyGenerator;
 import org.springframework.stereotype.Component;
 
@@ -12,9 +12,9 @@ import java.util.Objects;
 @Component("normalizedCollectionKeyGenerator")
 public class NormalizedCollectionKeyGenerator implements KeyGenerator {
 
-    @NotNull
+    @NonNull
     @Override
-    public Object generate(@NotNull Object target, @NotNull Method method, Object... params) {
+    public Object generate(@NonNull Object target, @NonNull Method method, Object... params) {
         if (params.length == 0 || !(params[0] instanceof Collection<?> colecao)) {
             return "todos";
         }
