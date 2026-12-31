@@ -4,6 +4,7 @@ import br.gov.rn.natal.cadpgmapi.audit.AuditContextHolder;
 import br.gov.rn.natal.cadpgmapi.audit.annotations.Auditable;
 import br.gov.rn.natal.cadpgmapi.audit.enums.AuditAction;
 import br.gov.rn.natal.cadpgmapi.audit.services.AuditService;
+import br.gov.rn.natal.cadpgmapi.config.properties.AppFrontendProperties;
 import br.gov.rn.natal.cadpgmapi.entity.PasswordResetToken;
 import br.gov.rn.natal.cadpgmapi.entity.Usuario;
 import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
@@ -48,8 +49,7 @@ public class PasswordResetService {
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher eventPublisher;
     private final AuditService auditService;
-    private final List<String> allowedFrontendOrigins;
-    private final String primaryFrontendUrl;
+    private final AppFrontendProperties frontendProperties;
 
     // construtor
     public PasswordResetService(
@@ -61,7 +61,7 @@ public class PasswordResetService {
             PasswordEncoder passwordEncoder,
             ApplicationEventPublisher eventPublisher,
             AuditService auditService,
-            @Value("${app.frontend.urls}") List<String> configuredFrontendUrls
+            AppFrontendProperties frontendProperties
     ) {
         this.usuarioRepository = usuarioRepository;
         this.passwordResetTokenRepository = passwordResetTokenRepository;
@@ -71,19 +71,7 @@ public class PasswordResetService {
         this.passwordEncoder = passwordEncoder;
         this.eventPublisher = eventPublisher;
         this.auditService = auditService;
-        this.allowedFrontendOrigins = configuredFrontendUrls == null
-                ? List.of()
-                : configuredFrontendUrls.stream()
-                .filter(Objects::nonNull)
-                .map(PasswordResetService::normalizeOrigin)
-                .filter(url -> !url.isBlank())
-                .toList();
-
-        if (this.allowedFrontendOrigins.isEmpty()) {
-            throw new IllegalStateException(
-                    "Propriedade 'app.frontend.urls' deve definir ao menos uma origem válida.");
-        }
-        this.primaryFrontendUrl = this.allowedFrontendOrigins.getFirst();
+        this.frontendProperties = frontendProperties;
     }
 
     @Auditable(action = AuditAction.PASSWORD_RECOVERY, entity = "Segurança")
@@ -249,11 +237,9 @@ public class PasswordResetService {
 
     // constrói a URL de recuperação de senhas
     private String buildRecoveryUrl(String token, String origin) {
-        String safeOrigin = resolveSafeOrigin(origin);
+        String safeOrigin = frontendProperties.resolveSafeOrigin(origin);
         return safeOrigin + "/auth/redefinir-senha?token=" + token;
     }
-
-//    private record RecoveryEmailDispatch(String recipientEmail, String recoveryUrl) {}
 
     // Utilitários internos de jti aleatório e SHA-256
     private static String generateRandomJti() {
@@ -278,23 +264,6 @@ public class PasswordResetService {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("Algoritmo SHA-256 indisponível na JVM.", e);
         }
-    }
-
-    private String resolveSafeOrigin(String origin) {
-        if (origin == null || origin.isBlank()) {
-            return primaryFrontendUrl;
-        }
-
-        String normalizedOrigin = normalizeOrigin(origin);
-
-        return allowedFrontendOrigins.stream()
-                .filter(allowed -> allowed.equalsIgnoreCase(normalizedOrigin))
-                .findFirst()
-                .orElseGet(() -> {
-                    log.warn("Header Origin rejeitado na recuperação de senha por estar fora da allowlist " +
-                            "'app.frontend.urls'. Aplicando fallback para a origem primária configurada.");
-                    return primaryFrontendUrl;
-                });
     }
 
     private static String normalizeOrigin(String rawOrigin) {

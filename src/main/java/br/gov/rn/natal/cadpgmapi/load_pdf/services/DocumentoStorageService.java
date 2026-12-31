@@ -1,6 +1,6 @@
 package br.gov.rn.natal.cadpgmapi.load_pdf.services;
 
-import br.gov.rn.natal.cadpgmapi.config.MinioConfig;
+import br.gov.rn.natal.cadpgmapi.config.properties.MinioProperties;
 import br.gov.rn.natal.cadpgmapi.exception.ResourceNotFoundException;
 import io.minio.*;
 import io.minio.errors.ErrorResponseException;
@@ -17,7 +17,7 @@ public class DocumentoStorageService {
 
     private final MinioClient minioClient;
     private final MinioClient minioPublicClient;
-    private final MinioConfig minioConfig;
+    private final MinioProperties minioProperties;
 
     public DocumentoStorageService(
             @Qualifier("minioClient")
@@ -25,23 +25,23 @@ public class DocumentoStorageService {
 
             @Qualifier("minioPublicClient")
             MinioClient minioPublicClient,
-            MinioConfig minioConfig
+            MinioProperties minioProperties
     ) {
         this.minioClient = minioClient;
         this.minioPublicClient = minioPublicClient;
-        this.minioConfig = minioConfig;
+        this.minioProperties = minioProperties;
     }
 
-    // DEFICIÊNCIA CORRIGIDA (b4.25/b5.1): a API do MinIO só lança "Exception" genérica
-    // (checked), o que obrigava a marcar métodos, controllers e serviços com "throws Exception".
-    // Agora as falhas do MinIO são traduzidas para IOException com mensagem descritiva,
-    // e as assinaturas públicas ficam limpas e coerentes com o restante do projeto.
+    /**
+     * Agora as falhas do "MinIO" são traduzidas para IOException com mensagem descritiva,
+     * e as assinaturas públicas ficam limpas e coerentes com o restante do projeto.
+     */
     public void upload(MultipartFile file, String path) throws IOException {
         try {
             try (InputStream inputStream = file.getInputStream()) {
                 minioClient.putObject(
                         PutObjectArgs.builder()
-                                .bucket(minioConfig.getBucketName())
+                                .bucket(minioProperties.bucketName())
                                 .object(path)
                                 .stream(file.getInputStream(), file.getSize(), -1L)
                                 .contentType(file.getContentType())
@@ -58,7 +58,7 @@ public class DocumentoStorageService {
             return minioPublicClient.getPresignedObjectUrl(
                     GetPresignedObjectUrlArgs.builder()
                             .method(Http.Method.GET)
-                            .bucket(minioConfig.getBucketName())
+                            .bucket(minioProperties.bucketName())
                             .object(objectName)
                             .expiry(15, TimeUnit.MINUTES) // Link expira em 15 min por segurança
                             .build()
@@ -71,7 +71,7 @@ public class DocumentoStorageService {
     public void remove(String objectName) throws IOException {
         try {
             minioClient.removeObject(RemoveObjectArgs.builder()
-                    .bucket(minioConfig.getBucketName())
+                    .bucket(minioProperties.bucketName())
                     .object(objectName)
                     .build());
         } catch (Exception e) {
@@ -84,7 +84,7 @@ public class DocumentoStorageService {
         try {
             return minioClient.getObject(
                     GetObjectArgs.builder()
-                            .bucket(minioConfig.getBucketName()) // O mesmo bucket que já usam
+                            .bucket(minioProperties.bucketName()) // O mesmo bucket que já usam
                             .object(objectName)
                             .build()
             );

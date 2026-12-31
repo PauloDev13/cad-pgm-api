@@ -1,28 +1,22 @@
 package br.gov.rn.natal.cadpgmapi.config;
 
-//import io.minio.BucketExistsArgs;
-//import io.minio.MakeBucketArgs;
+import br.gov.rn.natal.cadpgmapi.config.properties.MinioProperties;
 import io.minio.MinioClient;
-import lombok.Getter;
-import org.springframework.beans.factory.annotation.Value;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-@Getter
+@RequiredArgsConstructor
 @Configuration
 public class MinioConfig {
-    @Value("${minio.url}") private String url;
-    @Value("${minio.public-url}") private String publicUrl;
-    @Value("${minio.access-key}") private String accessKey;
-    @Value("${minio.secret-key}") private String secretKey;
-    @Value("${minio.bucket-name}") private String bucketName;
+    private final MinioProperties minioProperties;
 
     // 1. CLIENTE INTERNO (Exclusivo para gerar URLs pré-assinadas com o endpoint acessível pelo navegador)
     @Bean("minioClient")
     public MinioClient minioClient() {
         return MinioClient.builder()
-                .endpoint(url)
-                .credentials(accessKey, secretKey)
+                .endpoint(minioProperties.url())
+                .credentials(minioProperties.accessKey(), minioProperties.secretKey())
                 .build();
     }
 
@@ -30,8 +24,8 @@ public class MinioConfig {
     @Bean("minioPublicClient")
     public MinioClient minioPublicClient() {
         return MinioClient.builder()
-                .endpoint(publicUrl) // Usa a URL do navegador!
-                .credentials(accessKey, secretKey)
+                .endpoint(minioProperties.publicUrl()) // Usa a URL do navegador!
+                .credentials(minioProperties.accessKey(), minioProperties.secretKey())
                 .region("us-east-1")
                 .build();
     }

@@ -1,63 +1,29 @@
+# Mantém apenas overrides exclusivos de produção
 spring:
   datasource:
-    url: ${SPRING_DATASOURCE_URL}
-    username: ${SPRING_DATASOURCE_USERNAME}
-    password: ${SPRING_DATASOURCE_PASSWORD}
-    driver-class-name: org.mariadb.jdbc.Driver
     hikari:
       maximum-pool-size: 20
       minimum-idle: 20
       connection-timeout: 30000
   jpa:
-    hibernate:
-      ddl-auto: validate
     show-sql: false
-  mail:
-    host: smtp.gmail.com
-    port: 587
-    username: ${MAIL_USERNAME}
-    password: ${MAIL_PASSWORD}
-    properties:
-      mail:
-        smtp:
-          auth: true
-          starttls:
-            enable: true
+
 springdoc:
   swagger-ui:
     enabled: false
   api-docs:
     enabled: false
-api:
-  security:
-    token:
-      secret: ${JWT_SECRET}
+
 app:
   frontend:
-    urls: ${FRONTEND_URLS}
-  mail:
-    certificado:
-      remetente: ${CERTIFICADO_MAIL_REMETENTE}
-      destinatario: ${CERTIFICADO_MAIL_DESTINATARIO}
-minio:
-  # O Spring Boot vai "puxar" os valores que o Docker Compose injetou nele!
-  url: ${MINIO_URL}
-  public-url: ${MINIO_PUBLIC_URL}
-  access-key: ${MINIO_ACCESS_KEY}
-  secret-key: ${MINIO_SECRET_KEY}
-  # O nome do bucket pode ser fixo, ou você pode criar um documentos-rh-prod se quiser separar
-  bucket-name: ${MINIO_BUCKET_NAME}
+    urls: ${FRONTEND_URLS} # Fail-fast em produção
+
 server:
   port: 8080
   address: 0.0.0.0
+
 management:
   endpoints:
     web:
       exposure:
         include: health,info,metrics
-  endpoint:
-    health:
-      show-details: when_authorized
-      show-components: when_authorized
-      probes:
-        enabled: true

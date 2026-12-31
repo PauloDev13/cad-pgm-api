@@ -1,5 +1,6 @@
 package br.gov.rn.natal.cadpgmapi.config;
 
+import br.gov.rn.natal.cadpgmapi.config.properties.MinioProperties;
 import io.minio.BucketExistsArgs;
 import io.minio.MakeBucketArgs;
 import io.minio.MinioClient;
@@ -22,19 +23,19 @@ import org.springframework.stereotype.Component;
 public class MinioBucketInitializer implements ApplicationRunner {
 
     private final MinioClient minioClient;
-    private final MinioConfig minioConfig;
+    private final MinioProperties minioProperties;
 
     public MinioBucketInitializer(
             @Qualifier("minioClient") MinioClient minioClient,
-            MinioConfig minioConfig
+            MinioProperties minioProperties
     ) {
         this.minioClient = minioClient;
-        this.minioConfig = minioConfig;
+        this.minioProperties = minioProperties;
     }
 
     @Override
     public void run(@NonNull ApplicationArguments args) {
-        String bucketName = minioConfig.getBucketName();
+        String bucketName = minioProperties.bucketName();
         if (bucketName == null || bucketName.isBlank()) {
             log.warn("Propriedade 'minio.bucket-name' não informada; verificação automática de bucket ignorada.");
             return;
@@ -57,7 +58,7 @@ public class MinioBucketInitializer implements ApplicationRunner {
             log.error(
                     "Falha transitória ao verificar/criar bucket MinIO '{}' no startup. " +
                             "A aplicação permanecerá ativa; verifique conectividade com '{}'. Motivo: {}",
-                    bucketName, minioConfig.getUrl(), ex.getMessage()
+                    bucketName, minioProperties.url(), ex.getMessage()
             );
         }
     }
