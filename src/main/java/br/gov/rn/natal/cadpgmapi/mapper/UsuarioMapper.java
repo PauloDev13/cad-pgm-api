@@ -7,6 +7,7 @@ import br.gov.rn.natal.cadpgmapi.entity.Usuario;
 import br.gov.rn.natal.cadpgmapi.mapper.generic.BaseMapper;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
+import org.mapstruct.MappingTarget;
 
 @Mapper(componentModel = "spring")
 public interface UsuarioMapper extends BaseMapper<Usuario, UsuarioRequestDTO, UsuarioResponseDTO> {
@@ -28,7 +29,17 @@ public interface UsuarioMapper extends BaseMapper<Usuario, UsuarioRequestDTO, Us
     @Mapping(source = "servidorId", target = "servidor")
     @Mapping(source = "systemName", target = "name")
     @Mapping(source = "systemEmail", target = "email")
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "dataCreated", ignore = true)
     Usuario toEntity(UsuarioRequestDTO dto);
+
+    @Override
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "email", ignore = true)
+    @Mapping(target = "dataCreated", ignore = true)
+    @Mapping(target = "servidor", ignore = true)
+    @Mapping(target = "authorities", ignore = true)
+    void updateEntityFromDTO(@MappingTarget Usuario entity, UsuarioRequestDTO dto);
 
     default Servidor mapServidor(Integer id) {
         if (id == null) return null;

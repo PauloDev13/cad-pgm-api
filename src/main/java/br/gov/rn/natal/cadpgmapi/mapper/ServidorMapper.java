@@ -26,14 +26,26 @@ public interface ServidorMapper extends BaseMapper<Servidor, ServidorRequestDTO,
     @Mapping(target = "aliases", ignore = true)
     @Mapping(target = "procuradores", ignore = true)
     // Ignorando campos de controle de ciclo de vida (tratados em endpoints específicos)
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "excluded", ignore = true)
+    @Mapping(target = "excludedDate", ignore = true)
+    @Mapping(target = "usuario", ignore = true)
+    @Mapping(target = "photoPath", ignore = true)
     @Mapping(target = "dataDesligamento", ignore = true)
     Servidor toEntity(ServidorRequestDTO dto);
 
     @Override
+    @Mapping(target = "hasUsuario", expression = "java(entity.hasUsuario())")
+    @Mapping(source = "usuario.id", target = "usuarioId")
     ServidorResponseDTO toDto(Servidor entity);
 
     // Mapeamento para Update (PUT)
     @Override
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "excluded", ignore = true)
+    @Mapping(target = "excludedDate", ignore = true)
+    @Mapping(target = "usuario", ignore = true)
+    @Mapping(target = "photoPath", ignore = true)
     @Mapping(source = "cargoId", target = "cargo")
     @Mapping(source = "setorId", target = "setor")
     @Mapping(source = "lotacaoId", target = "lotacao")

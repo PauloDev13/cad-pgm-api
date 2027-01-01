@@ -53,6 +53,7 @@ public class Servidor {
     private String filiacao;
 
     @Column(name = "excluded")
+    @Builder.Default
     private boolean excluded = false;
 
     @Column(name = "excluded_date")

@@ -1,0 +1,39 @@
+# Perfil isolado para testes automatizados (sem dependência de MariaDB, MinIO ou SMTP externos)
+spring:
+  datasource:
+    url: jdbc:h2:mem:cadpgm_test;MODE=MariaDB;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+  flyway:
+    enabled: false
+  mail:
+    host: localhost
+    port: 2525
+    username: test@pgm.natal.rn.gov.br
+    password: test-password
+
+api:
+  security:
+    token:
+      secret: test-jwt-secret-key-with-at-least-32-bytes-entropy-2027
+
+app:
+  frontend:
+    urls: http://localhost:4200
+  mail:
+    certificado:
+      remetente: noreply@pgm.natal.rn.gov.br
+      destinatario: destino@pgm.natal.rn.gov.br
+
+minio:
+  url: http://localhost:9000
+  public-url: http://localhost:9000
+  access-key: test-access
+  secret-key: test-secret
+  bucket-name: test-bucket
+  auto-init-bucket: false
