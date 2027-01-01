@@ -17,6 +17,8 @@ import br.gov.rn.natal.cadpgmapi.models.ServidorShadowProjection;
 import br.gov.rn.natal.cadpgmapi.repository.*;
 import br.gov.rn.natal.cadpgmapi.service.generic.BaseGenericService;
 import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
+import br.gov.rn.natal.cadpgmapi.utils.MediaValidator;
+import br.gov.rn.natal.cadpgmapi.utils.StringNormalizationUtil;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.Predicate;
 import org.slf4j.Logger;
@@ -55,6 +57,7 @@ public class ServidorService extends BaseGenericService<
     private final EntityManager entityManager;
     private final UsuarioRepository usuarioRepository;
     private final TransactionTemplate transactionTemplate;
+    private final MediaValidator mediaValidator;
 
     // Construtor
     public ServidorService(
@@ -69,7 +72,8 @@ public class ServidorService extends BaseGenericService<
             ApplicationEventPublisher eventPublisher,
             StatusRepository statusRepository,
             UsuarioRepository usuarioRepository,
-            TransactionTemplate transactionTemplate
+            TransactionTemplate transactionTemplate,
+            MediaValidator mediaValidator
     ){
         super(repository, mapper, eventPublisher);
         this.servidorRepository = repository;
@@ -82,6 +86,7 @@ public class ServidorService extends BaseGenericService<
         this.storageService = storageService;
         this.usuarioRepository = usuarioRepository;
         this.transactionTemplate = transactionTemplate;
+        this.mediaValidator = mediaValidator;
     }
 
     /*================================================================
@@ -92,9 +97,8 @@ public class ServidorService extends BaseGenericService<
     // as tabelas com relacionamento N:N (servidor_sistema, servidor_alias, etc)
     @Override
     protected void performDelete(Servidor entity) {
-        // (Ajuste pós-refatoração): o soft delete volta a marcar o servidor com o status
-        // 'Inativo' (comportamento original). O status é resolvido PELO NOME na consulta
-        // nativa do repositório, sem magic numbers acoplados à ordem do seed (V05).
+        // O soft delete volta a marcar o servidor com o status 'Inativo'. O status é
+        // resolvido PELO NOME na consulta nativa do repositório
         servidorRepository.softDeleteByID(entity.getId(), Status.STATUS_INATIVO);
 
         // Bloqueia automaticamente a conta de usuário associada ao servidor inativado/excluído
@@ -102,6 +106,7 @@ public class ServidorService extends BaseGenericService<
             usuario.setActivated(false);
             usuarioRepository.save(usuario);
         });
+
     }
 
     @Override
@@ -115,10 +120,6 @@ public class ServidorService extends BaseGenericService<
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(
-            value = CacheNames.SERVIDORES,
-            key = "{'all', #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}"
-    )
     public Page<ServidorResponseDTO> findAll(Pageable pageable) {
         // Envia uma instrução direta pro banco: "WHERE excluded = false"
         Specification<Servidor> spec = (root, query, cb) ->
@@ -130,16 +131,7 @@ public class ServidorService extends BaseGenericService<
                     MÉTODOS GET
       ==========================================*/
     // Busca paginada com filtros dinâmicos para registros de Servidores ATIVOS.
-    // DEFICIÊNCIA CORRIGIDA (cache): sem a 'key', o Spring usava a chave vazia (SimpleKey.EMPTY) e
-    // TODAS as combinações de filtro/paginação retornavam o MESMO resultado da primeira chamada.
-    // Agora cada combinação de parâmetros tem sua própria entrada no cache.
     @Transactional(readOnly = true)
-    @Cacheable(value = CacheNames.SERVIDORES,
-            key = "{#cpf != null ? #cpf.trim() : '', " +
-                    "#matricula != null ? #matricula.trim().toLowerCase() : '', " +
-                    "#nome != null ? #nome.trim().toLowerCase() : '', " +
-                    "#statusId, #cargoId, #setorId, #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}"
-    )
     public Page<ServidorResponseDTO> findByFilters(
             String cpf,
             String matricula,
@@ -205,7 +197,7 @@ public class ServidorService extends BaseGenericService<
 
     // Busca os Servidores ATIVOS e aniversariantes do mês atual do sistema
     @Transactional(readOnly = true)
-    @Cacheable(value = CacheNames.ANIVERSARIANTES, key = "#month") //Caches para consultas analíticas/relatórios de alta leitura e baixa mutação
+    @Cacheable(value = CacheNames.ANIVERSARIANTES, key = "#month")
     public List<AniversarianteResponseDTO> obterAniversariantesPorMes(Integer month) {
         return servidorRepository.findAniversariantesDoMes(month, Status.STATUS_ATIVO);
     }
@@ -261,17 +253,13 @@ public class ServidorService extends BaseGenericService<
 
     // Busca todos os registros dos Servidores DESLIGADOS
     @Transactional(readOnly = true)
-    @Cacheable(
-            value = CacheNames.SERVIDORES_EXCLUDED,
-            key = "{'all', #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}"
-    )
     public Page<ServidorResponseDTO> listExcluded(Pageable pageable) {
         return servidorRepository.findAllExcluded(pageable).map(mapper::toDto);
     }
 
     // Retorna a String do caminho (ex: "fotos/perfil-9.png") ou nulo se não achar
     @Transactional(readOnly = true)
-    @Cacheable(value = CacheNames.SERVIDOR_PHOTO_PATH, key = "#id")
+    @Cacheable(value = CacheNames.SERVIDOR_PHOTO_PATH, key = "#id", unless = "#result == null")
     public String getPhotoPathById(Integer id) {
         return servidorRepository.findPhotoPathByIdIgnoreStatus(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Não há Foto cadastrada para o ID " + id));
@@ -288,13 +276,9 @@ public class ServidorService extends BaseGenericService<
 
     // Busca paginada com filtros dinâmicos para registros DESLIGADOS
     @Transactional(readOnly = true)
-    @Cacheable(
-            value = CacheNames.SERVIDORES_EXCLUDED,
-            key = "{#term != null ? #term.trim().toLowerCase() : '', #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}"
-    )
     public Page<ServidorResponseDTO> searchExcluded(String term, Pageable pageable) {
         if (term == null || term.trim().isEmpty()) {
-            return listExcluded(pageable);
+            return servidorRepository.findAllExcluded(pageable).map(mapper::toDto);
         }
         return servidorRepository.searchExcluded(term.trim(), pageable).map(mapper::toDto);
     }
@@ -302,9 +286,6 @@ public class ServidorService extends BaseGenericService<
     /**
      * Retorna a lista de procuradores e seus servidores vinculados agrupados e ordenados.
      * Caso a lista de procuradores seja nula ou vazia, busca todos os procuradores.
-     *
-     * @param procuradores Lista opcional de nomes de procuradores para filtragem
-     * @return Lista agrupada de procuradores e seus servidores (A-Z)
      */
     @Transactional(readOnly = true)
     @Cacheable(
@@ -314,15 +295,8 @@ public class ServidorService extends BaseGenericService<
     )
     public List<ProcuradorVinculoResponseDTO> listarVinculosAgrupadosPorProcurador(List<String> procuradores) {
         // 1. Sanitização dos parâmetros de entrada
-        List<String> nomesNormalizados = (procuradores == null)
-                ? Collections.emptyList()
-                : procuradores.stream()
-                .filter(Objects::nonNull)
-                .map(String::trim)
-                .filter(nome -> !nome.isBlank())
-                .map(String::toLowerCase)
-                .distinct()
-                .toList();
+        List<String> nomesNormalizados = StringNormalizationUtil.normalizeLowerDistinctSorted(procuradores);
+
         boolean filtrar = !nomesNormalizados.isEmpty();
         // 2. Consulta otimizada com ordenação no banco (p.nome ASC, s.nome ASC)
         List<ProcuradorServidorFlatDTO> registros = servidorRepository.findVinculosProcuradores(
@@ -348,11 +322,7 @@ public class ServidorService extends BaseGenericService<
     /**
      * Retorna a lista de sistemas e servidores vinculados agrupados e ordenados.
      * Caso a lista de sistemas seja nula ou vazia, busca todos os sistemas.
-     *
-     * @param sistemas Lista opcional de nomes de sistemas para filtragem
-     * @return Lista agrupada de sistemas e servidores vinculados(A-Z)
      */
-
     @Transactional(readOnly = true)
     @Cacheable(
             value = CacheNames.VINCULOS_SISTEMA,
@@ -360,15 +330,7 @@ public class ServidorService extends BaseGenericService<
     )
     public List<SistemaVinculoResponseDTO> listarVinculosAgrupadosPorSistema(List<String> sistemas) {
         // 1. Sanitização dos parâmetros de entrada
-        List<String> nomesNormalizados = (sistemas == null)
-                ? Collections.emptyList()
-                : sistemas.stream()
-                .filter(Objects::nonNull)
-                .map(String::trim)
-                .filter(nome -> !nome.isBlank())
-                .map(String::toLowerCase)
-                .distinct()
-                .toList();
+        List<String> nomesNormalizados = StringNormalizationUtil.normalizeLowerDistinctSorted(sistemas);
 
         boolean filtrar = !nomesNormalizados.isEmpty();
         // 2. Consulta otimizada com ordenação no banco (p.nome ASC, s.nome ASC)
@@ -408,7 +370,7 @@ public class ServidorService extends BaseGenericService<
     // Ativa a auditoria na entidade Servidor
     @Auditable(action = AuditAction.UPDATE, entity = "Servidor")
     public ServidorResponseDTO reactivate(Integer id, ServidorRequestDTO dto) {
-        // A. Primeiro usamos o "Raio-X" para garantir que o registro (excluído) existe
+        // Primeiro usamos o "Raio-X" para garantir que o registro (excluído) existe
         Optional<ServidorShadowProjection> shadow = servidorRepository.checkCpfStatus(dto.cpf().trim());
 
         if (shadow.isEmpty() || !shadow.get().getExcluded()) {
@@ -416,7 +378,7 @@ public class ServidorService extends BaseGenericService<
         }
 
 
-        // B. Carrega os dados do Servidor
+        // Carrega os dados do Servidor
         Servidor servidor = servidorRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Falha ao recuperar servidor na reativação"));
 
@@ -425,16 +387,16 @@ public class ServidorService extends BaseGenericService<
         // e bloqueia a ação de reativação
         beforeUpdate(dto, servidor);
 
-        // C. Desfaz o Soft Delete no banco via SQL Nativo (Limpa a flag 'excluded' e o atributo 'excludeDate)
+        // Desfaz o Soft Delete no banco via SQL Nativo (Limpa a flag 'excluded' e o atributo 'excludeDate)
         servidorRepository.reviveNativeServidor(id);
 
-        // D. Hidratação para garantir que os nomes dos cargos/setores venham preenchidos
+        // Hidratação para garantir que os nomes dos cargos/setores venham preenchidos
         entityManager.refresh(servidor);
 
-        // E. Tira o SNAPSHOT antigo (Ele já não está 'excluído', mas Cargo/Setor/Email ainda são os antigos)
+        // Tira o SNAPSHOT antigo (Ele já não está 'excluído', mas Cargo/Setor/Email ainda são os antigos)
         ServidorResponseDTO oldSnapshot = mapper.toDto(servidor);
 
-        // F. Aplica os novos dados vindos do Modal (Novo cargo, novo setor, etc.)
+        // Aplica os novos dados vindos do Modal (Novo cargo, novo setor, etc.)
         mapper.updateEntityFromDTO(servidor, dto);
         associarRelacoesMuitosParaMuitos(servidor, dto);
 
@@ -443,15 +405,14 @@ public class ServidorService extends BaseGenericService<
         Status statusPendente = statusRepository.findByDescricaoIgnoreCase(Status.STATUS_PENDENTE)
                 .orElseThrow(() -> new BusinessException("Status 'Pendente' não encontrado"));
         servidor.setStatus(statusPendente);
-
         // Salva com o status 'Pendente' e recarrega os dados completos
         servidorRepository.saveAndFlush(servidor);
         entityManager.refresh(servidor);
 
-        // G. Tira o SNAPSHOT novo com os dados atualizados
+        // Tira o SNAPSHOT novo com os dados atualizados
         ServidorResponseDTO newSnapshot = mapper.toDto(servidor);
 
-        // H. Usa a nossa classe utilitária universal!
+        // Usa a nossa classe utilitária universal!
         String diff = AuditDiffUtil.generateDiff(oldSnapshot, newSnapshot);
 
         if (diff != null && !diff.trim().isEmpty()) {
@@ -468,18 +429,13 @@ public class ServidorService extends BaseGenericService<
     }
 
     // Realiza o upload de foto para o cadastro do Servidor
-    @Transactional
     @Auditable(action = AuditAction.UPDATE, entity = "Servidor")
-    public void uploadProfilePicture(
-            Integer servidorId,
-            MultipartFile file
-    ) throws IOException {
+    public void uploadProfilePicture(Integer servidorId, MultipartFile file) throws IOException {
         if (file == null || file.isEmpty()) {
             throw new BusinessException("Nenhum arquivo de imagem foi selecionado.");
         }
-
         // 1. Valida Magic Numbers antes de abrir qualquer conexão com o banco
-        String formatoImagem = detectImageFormat(file);
+        String formatoImagem = mediaValidator.detectImageFormat(file);
 
         // 2. Transação curta de leitura: valida existência e captura metadados (conexão liberada imediatamente)
         record ServidorFotoSnapshot(String nome, String fotoAnterior) {}
@@ -556,121 +512,38 @@ public class ServidorService extends BaseGenericService<
 
     @Override
     protected void beforeCreate(ServidorRequestDTO dto) {
-        // 1. Validação de CPF (Bloqueia se existir o mesmo CPF em ATIVO OU EXCLUÍDO)
-        Optional<ServidorShadowProjection> shadowCpf = servidorRepository.checkCpfStatus(dto.cpf().trim());
-        if (shadowCpf.isPresent()) {
-            throw new BusinessException(
-                    "Este CPF (<strong>" + cpfFormat(dto.cpf()) + "</strong>)<br/>já está em uso em outro cadastro."
-            );
-        }
-
-        // 2. Validação da Matrícula (Bloqueia se existir a mesma Matrícula em ATIVO OU EXCLUÍDO)
-        Optional<ServidorShadowProjection> shadowMatricula = servidorRepository.checkMatriculaStatus(dto.matricula().trim());
-        if (shadowMatricula.isPresent()) {
-            throw new BusinessException(
-                    "Esta Matrícula (<strong>" + dto.matricula() + "</strong>)<br/>" +
-                            "já está em uso em outro cadastro."
-            );
-        }
-
-        // 3. Validação de E-mail Pessoal
-        // DEFICIÊNCIA CORRIGIDA (NPE): o DTO permite emailPessoal nulo/em branco e a versão
-        // anterior chamava dto.emailPessoal().trim() cegamente — NPE em tentativas inválidas.
-        // Agora só consultamos o banco quando há um valor de fato informado.
-        String emailPessoal = trimmedOrNull(dto.emailPessoal());
-        if (emailPessoal != null) {
-            servidorRepository.checkEmailPessoalStatus(emailPessoal)
-                    .ifPresent(s -> {
-                        throw new BusinessException("Este E-mail (<strong>" + emailPessoal + "</strong>)<br/>" +
-                                "já está em uso em outro cadastro.");
-                    });
-        }
-
-        // 4. Validação de E-mail Institucional (Só valida se for informado)
-        if (dto.emailInstitucional() != null && !dto.emailInstitucional().isBlank()) {
-            servidorRepository.checkEmailInstitucionalStatus(dto.emailInstitucional().trim())
-                    .ifPresent(s -> {
-                        throw new BusinessException("Este E-mail (<strong>" + dto.emailInstitucional() + "</strong>)<br/>" +
-                                "já está em uso em outro cadastro.");
-                    });
-        }
+        validarUnicidade(dto, null);
     }
 
     @Override
     protected void beforeUpdate(ServidorRequestDTO dto, Servidor existingServidor) {
-        // 1. Só valida se MUDOU o CPF na tela
-        if (!existingServidor.getCpf().equalsIgnoreCase(dto.cpf().trim())) {
-            Optional<ServidorShadowProjection> shadowCpf = servidorRepository.checkCpfStatus(dto.cpf().trim());
+        validarUnicidade(dto, existingServidor);
 
-            if (shadowCpf.isPresent()) {
-                throw new BusinessException(
-                        "Este CPF (<strong>" + cpfFormat(dto.cpf()) + "</strong>)<br/>já está em uso em outro cadastro."
-                );
-            }
-        }
-
-        // 2. Só valida se MUDOU a Matrícula na tela
-        if (!existingServidor.getMatricula().equalsIgnoreCase(dto.matricula().trim())) {
-            Optional<ServidorShadowProjection> shadowMatricula = servidorRepository.checkMatriculaStatus(dto.matricula().trim());
-            if (shadowMatricula.isPresent()) {
-                throw new BusinessException(
-                        "Esta Matrícula (<strong>" + dto.matricula() + "</strong>)<br/>já está em uso em outro cadastro."
-                );
-            }
-        }
-
-        // Validação de E-mail Pessoal
-        // DEFICIÊNCIA CORRIGIDA (NPE): dto.emailPessoal() pode vir nulo; antes o .trim() lançava
-        // NullPointerException. Agora, se não vier e-mail, a validação é simplesmente ignorada.
-        String emailPessoalNovo = trimmedOrNull(dto.emailPessoal());
-        if (emailPessoalNovo != null
-                && !emailPessoalNovo.equalsIgnoreCase(existingServidor.getEmailPessoal())) {
-            servidorRepository.checkEmailPessoalStatus(emailPessoalNovo)
-                    .ifPresent(s -> {
-                        throw new BusinessException("Este E-mail (<strong>" + emailPessoalNovo + "</strong>)<br/>" +
-                                "já está em uso em outro cadastro."
-                        );
-                    });
-        }
-
-        // Validação de E-mail Institucional
-        String newEmailInst = trimmedOrNull(dto.emailInstitucional());
-        String oldEmailInst = existingServidor.getEmailInstitucional() != null
-                ? existingServidor.getEmailInstitucional() : "";
-
-        if (newEmailInst != null && !newEmailInst.equalsIgnoreCase(oldEmailInst)) {
-            servidorRepository.checkEmailInstitucionalStatus(newEmailInst)
-                    .ifPresent(s -> {
-                        throw new BusinessException("Este E-mail (<strong>" + newEmailInst + "</strong>)<br/>" +
-                                "já está em uso em outro cadastro.");
-                    });
-        }
-
-        // (Ajuste pós-refatoração) O bloco que BLOQUEAVA o status 'Desligado' na atualização
-        // foi removido: ele só fazia sentido enquanto o soft delete marcava o servidor como
-        // 'Desligado'. Com o status do soft delete de volta para 'Inativo' (que é um status
-        // comum do domínio, selecionável no formulário), não existe mais estado especial a proteger.
-
-        // 5. Captura o snapshot (estado antigo) antes de aplicar as alterações
         ServidorResponseDTO oldSnapshot = mapper.toDto(existingServidor);
-
-        // 6. Guarda o snapshot no contexto para o afterSave calcular o diff
         AuditContextHolder.setOldSnapshot(oldSnapshot);
     }
 
     @Override
     protected void afterSave(Servidor entity, ServidorRequestDTO dto) {
-
-        // 3. Reassocia as coleções N:N
+        // 1. Reassocia as coleções N:N
         associarRelacoesMuitosParaMuitos(entity,dto);
-
-        // 4. Hidrata a entidade (traz nomes de Cargo, Setor, etc)
+        // 2. Hidrata a entidade (traz nomes de Cargo, Setor, etc)
         entityManager.flush();
         entityManager.refresh(entity);
-
-        // 5. Gera o Log de Comparação (Audit Diff)
+        // 3. Gera o Log de Comparação (Audit Diff)
         ServidorResponseDTO oldSnapshot = (ServidorResponseDTO) AuditContextHolder.getOldSnapshot();
         ServidorResponseDTO newSnapshot = mapper.toDto(entity);
+
+        boolean eraPendente = oldSnapshot != null
+                && oldSnapshot.status() != null
+                && Status.STATUS_PENDENTE.equalsIgnoreCase(oldSnapshot.status().descricao());
+        boolean agoraPendente = entity.getStatus() != null
+                && Status.STATUS_PENDENTE.equalsIgnoreCase(entity.getStatus().getDescricao());
+
+        // Dispara evento dedicado tanto ao ENTRAR quanto ao SAIR do status Pendente
+        if (eraPendente || agoraPendente) {
+            this.eventPublisher.publishEvent(new ServidorPendenteChangedEvent(entity.getId()));
+        }
 
         if (oldSnapshot != null) {
             String detailsLog = AuditDiffUtil.generateDiff(oldSnapshot, newSnapshot);
@@ -680,10 +553,6 @@ public class ServidorService extends BaseGenericService<
 
     @Override
     protected void beforeDelete(Servidor entity) {
-        // CORREÇÃO DE BUG: antes era 'entity.getStatus().equals(null)':
-        //  1) com status null, lançava NullPointerException em vez da regra de negócio;
-        //  2) com status preenchido, '.equals(null)' sempre retorna false — a regra nunca disparava.
-        // A forma correta de testar AUSÊNCIA de objeto é comparar a referência com '== null'.
         if (entity.getStatus() == null) {
             throw new BusinessException("Não é possível excluir um servidor sem status definido");
         }
@@ -695,23 +564,16 @@ public class ServidorService extends BaseGenericService<
     /**
      * Recebe a entidade (já mapeada com os dados básicos pelo MapStruct)
      * e os IDs vindos do DTO para fazer a associação otimizada.
-     * DEFICIÊNCIA DE LEGIBILIDADE (item 5.6): as três associações (Sistemas, Aliases e
-     * Procuradores) repetiam o MESMO padrão "if null -> limpar -> forEach add". Extraímos
-     * esse padrão para o helper genérico replaceCollectionAssociations e cada chamada abaixo
-     * só informa qual repositório resolve o ID para a referência JPA.
      */
     private void associarRelacoesMuitosParaMuitos(Servidor entity, ServidorRequestDTO dto) {
-
         // Associa Sistemas
         replaceCollectionAssociations(
                 entity.getSistemas(), dto.sistemaIds(), sistemaRepository::getReferenceById
         );
-
         // Associa Aliases de E-mail
         replaceCollectionAssociations(
                 entity.getAliases(), dto.aliasIds(), aliasRepository::getReferenceById
         );
-
         // Associa Procuradores
         replaceCollectionAssociations(
                 entity.getProcuradores(), dto.procuradorIds(), procuradorRepository::getReferenceById
@@ -731,47 +593,6 @@ public class ServidorService extends BaseGenericService<
         ids.forEach(id -> current.add(referenceResolver.apply(id)));
     }
 
-    // Normaliza um texto vindo do DTO (ex.: e-mails opcionais), evitando NPE no .trim().
-    private String trimmedOrNull(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        return value.trim();
-    }
-
-    // Valida os Magic Numbers da imagem e devolve o formato real ("png" ou "jpg").
-    // A versão anterior (validatePhotoFormat) apenas validava os bytes: a extensão usada no
-    // caminho do MinIO continuava vinda do NOME do arquivo, o que causava
-    // StringIndexOutOfBoundsException em arquivos sem extensão e aceitava extensões enganosas.
-    private String detectImageFormat(MultipartFile file) throws IOException {
-        byte[] header;
-        try (InputStream is = file.getInputStream()) {
-            header = is.readNBytes(4);
-        }
-
-        if (header.length < 3) {
-            throw new BusinessException("Formato inválido. Envie apenas fotos JPG, JPEG ou PNG.");
-        }
-
-        // Assinatura do PNG: 89 50 4E 47
-        boolean isPng = header.length >= 4
-                && header[0] == (byte) 0x89 && header[1] == (byte) 0x50
-                && header[2] == (byte) 0x4E && header[3] == (byte) 0x47;
-
-        // Assinatura do JPEG/JPG: FF D8 FF
-        boolean isJpeg = header[0] == (byte) 0xFF && header[1] == (byte) 0xD8
-                && header[2] == (byte) 0xFF;
-
-        if (isPng) {
-            return "png";
-        }
-        if (isJpeg) {
-            return "jpg";
-        }
-
-        throw new BusinessException("Formato inválido. Envie apenas fotos JPG, JPEG ou PNG.");
-    }
-
     // Método para formatar o CPF como 000.000.000-00
     private String cpfFormat(String cpf) {
         if (cpf == null || cpf.isBlank()) {
@@ -787,5 +608,38 @@ public class ServidorService extends BaseGenericService<
                 digits.substring(3, 6) + "." +
                 digits.substring(6, 9) + "-" +
                 digits.substring(9, 11);
+    }
+
+    private void validarUnicidade(ServidorRequestDTO dto, Servidor existing) {
+        String cpf = dto.cpf().trim();
+        if (existing == null || !existing.getCpf().equalsIgnoreCase(cpf)) {
+            if (servidorRepository.checkCpfStatus(cpf).isPresent()) {
+                throw new BusinessException("Este CPF (" + cpfFormat(cpf) + ") já está em uso em outro cadastro.");
+            }
+        }
+
+        String matricula = dto.matricula().trim();
+        if (existing == null || !existing.getMatricula().equalsIgnoreCase(matricula)) {
+            if (servidorRepository.checkMatriculaStatus(matricula).isPresent()) {
+                throw new BusinessException("Esta Matrícula (" + matricula + ") já está em uso em outro cadastro.");
+            }
+        }
+
+        String emailPessoal = StringNormalizationUtil.trimmedOrNull(dto.emailPessoal());
+        if (emailPessoal != null
+                && (existing == null || !emailPessoal.equalsIgnoreCase(existing.getEmailPessoal()))) {
+            if (servidorRepository.checkEmailPessoalStatus(emailPessoal).isPresent()) {
+                throw new BusinessException("Este e-mail (" + emailPessoal + ") já está em uso em outro cadastro.");
+            }
+        }
+
+        String emailInst = StringNormalizationUtil.trimmedOrNull(dto.emailInstitucional());
+        String oldEmailInst = (existing != null && existing.getEmailInstitucional() != null)
+                ? existing.getEmailInstitucional() : "";
+        if (emailInst != null && (existing == null || !emailInst.equalsIgnoreCase(oldEmailInst))) {
+            if (servidorRepository.checkEmailInstitucionalStatus(emailInst).isPresent()) {
+                throw new BusinessException("Este e-mail (" + emailInst + ") já está em uso em outro cadastro.");
+            }
+        }
     }
 }

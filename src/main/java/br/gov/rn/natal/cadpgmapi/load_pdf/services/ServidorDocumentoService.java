@@ -8,6 +8,7 @@ import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
 import br.gov.rn.natal.cadpgmapi.exception.ResourceNotFoundException;
 import br.gov.rn.natal.cadpgmapi.load_pdf.dtos.DocumentoResponseDTO;
 import br.gov.rn.natal.cadpgmapi.load_pdf.entities.ServidorDocumento;
+import br.gov.rn.natal.cadpgmapi.load_pdf.mapper.ServidorDocumentoMapper;
 import br.gov.rn.natal.cadpgmapi.load_pdf.repositories.ServidorDocumentoRepository;
 import br.gov.rn.natal.cadpgmapi.repository.ServidorRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -29,18 +30,21 @@ public class ServidorDocumentoService {
     private final ServidorRepository servidorRepository;
     private final DocumentoStorageService storageService;
     private final TransactionTemplate transactionTemplate;
+    private final ServidorDocumentoMapper documentoMapper;
 
     // Construtor
     public ServidorDocumentoService(
             ServidorDocumentoRepository documentoRepository,
             ServidorRepository servidorRepository,
             DocumentoStorageService storageService,
-            TransactionTemplate transactionTemplate)
+            TransactionTemplate transactionTemplate,
+            ServidorDocumentoMapper documentoMapper)
     {
         this.documentoRepository = documentoRepository;
         this.servidorRepository = servidorRepository;
         this.storageService = storageService;
         this.transactionTemplate = transactionTemplate;
+        this.documentoMapper = documentoMapper;
     }
 
     @Auditable(action = AuditAction.INSERT, entity = "Documento Servidor")
@@ -90,14 +94,9 @@ public class ServidorDocumentoService {
 
     @Transactional(readOnly = true)
     public List<DocumentoResponseDTO> listDocuments(Integer servidorId) {
-        return documentoRepository.findByServidorId(servidorId).stream()
-                .map(doc -> new DocumentoResponseDTO(
-                        doc.getId(),
-                        doc.getOriginalName(),
-                        doc.getBytesSize(),
-                        doc.getDataUpload()
-                ))
-                .toList();
+        return documentoMapper.toResponseDTOList(
+                documentoRepository.findByServidorId(servidorId)
+        );
     }
 
     @Auditable(action = AuditAction.DELETE, entity = "Documento Servidor")

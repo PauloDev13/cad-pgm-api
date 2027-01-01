@@ -13,11 +13,13 @@ import br.gov.rn.natal.cadpgmapi.inventario.domain.enums.EstadoConservacao;
 import br.gov.rn.natal.cadpgmapi.inventario.dto.request.InventarioRequestDTO;
 import br.gov.rn.natal.cadpgmapi.inventario.dto.response.EstadoConservacaoResponseDTO;
 import br.gov.rn.natal.cadpgmapi.inventario.dto.response.InventarioResponseDTO;
+import br.gov.rn.natal.cadpgmapi.inventario.mapper.InventarioMapper;
 import br.gov.rn.natal.cadpgmapi.inventario.repository.InventarioRepository;
 import br.gov.rn.natal.cadpgmapi.load_pdf.services.DocumentoStorageService;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.Sala;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.enums.AndarCodigo;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.SalaRepository;
+import br.gov.rn.natal.cadpgmapi.utils.MediaValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -44,11 +46,13 @@ public class InventarioService {
     private final SalaRepository salaRepository;
     private final DocumentoStorageService storageService;
     private final TransactionTemplate transactionTemplate;
+    private final InventarioMapper inventarioMapper;
+    private final MediaValidator mediaValidator;
 
-    // ==========================================
-    //           CONSULTAS & FILTROS
-    // ==========================================
-
+    /**========================
+     * CONSULTAS & FILTROS
+     * ========================
+     */
     @Transactional(readOnly = true)
     public Page<InventarioResponseDTO> listarComFiltros(
             String termo,
@@ -61,18 +65,18 @@ public class InventarioService {
     ) {
         String termoLimpo = (termo != null && !termo.isBlank()) ? termo.trim() : null;
         return inventarioRepository.buscarComFiltros(termoLimpo, tipoMovelId, andar, salaId, estado, ativo, pageable)
-                .map(this::toResponseDTO);
+                .map(inventarioMapper::toResponseDTO);
     }
 
     @Transactional(readOnly = true)
     public InventarioResponseDTO buscarPorId(Integer id) {
-        return toResponseDTO(obterEntidadePorId(id));
+        return inventarioMapper.toResponseDTO(obterEntidadePorId(id));
     }
 
     @Transactional(readOnly = true)
     public InventarioResponseDTO buscarPorTombo(String numeroTombo) {
         return inventarioRepository.findByNumeroTombo(numeroTombo.trim())
-                .map(this::toResponseDTO)
+                .map(inventarioMapper::toResponseDTO)
                 .orElseThrow(() -> new ResourceNotFoundException("Bem não encontrado para o tombamento: " + numeroTombo));
     }
 
@@ -83,10 +87,10 @@ public class InventarioService {
                 .toList();
     }
 
-    // ==========================================
-    //           CADASTRO & ATUALIZAÇÃO
-    // ==========================================
-
+    /**=========================
+     * CADASTRO & ATUALIZAÇÃO
+     * ========================
+     */
     @Transactional
     @Auditable(action = AuditAction.INSERT, entity = "Inventário de Mobiliário")
     public InventarioResponseDTO criar(InventarioRequestDTO dto) {
@@ -125,7 +129,7 @@ public class InventarioService {
         AuditContextHolder.setFriendlyId(salvo.getNumeroTombo());
         AuditContextHolder.setLogDetalhes(InventarioAuditHelper.formatarInclusaoInventario(salvo));
 
-        return toResponseDTO(salvo);
+        return inventarioMapper.toResponseDTO(salvo);
     }
 
     @Transactional
@@ -169,7 +173,7 @@ public class InventarioService {
         AuditContextHolder.setFriendlyId(salvo.getNumeroTombo());
         AuditContextHolder.setLogDetalhes(InventarioAuditHelper.formatarAtualizacaoInventario(antes, depois));
 
-        return toResponseDTO(salvo);
+        return inventarioMapper.toResponseDTO(salvo);
     }
 
     @Transactional
@@ -186,10 +190,10 @@ public class InventarioService {
         AuditContextHolder.setLogDetalhes(InventarioAuditHelper.formatarAtualizacaoInventario(antes, depois));
     }
 
-    // ==========================================
-    //           GESTÃO DE FOTOS NO MinIO
-    // ==========================================
-
+    /**===========================
+     * GESTÃO DE FOTOS NO MinIO
+     * ===========================
+     */
     @Auditable(action = AuditAction.UPDATE, entity = "Inventário de Mobiliário")
     public void uploadFoto(Integer id, MultipartFile file) throws IOException {
         if (file == null || file.isEmpty()) {
@@ -197,7 +201,7 @@ public class InventarioService {
         }
 
         // Valida Magic Numbers antes de abrir conexão com o banco
-        String formatoImagem = detectarFormatoImagem(file);
+        String formatoImagem = mediaValidator.detectImageFormat(file);
 
         // Transação curta de leitura: valida existência e captura tombo e foto anterior
         record ItemFotoSnapshot(String numeroTombo, String fotoAnterior) {}
@@ -336,52 +340,5 @@ public class InventarioService {
     private Sala obterSalaPorId(Integer salaId) {
         return salaRepository.findById(salaId)
                 .orElseThrow(() -> new ResourceNotFoundException("Sala não encontrada para o ID: " + salaId));
-    }
-
-    private String detectarFormatoImagem(MultipartFile file) throws IOException {
-        byte[] header;
-        try (InputStream is = file.getInputStream()) {
-            header = is.readNBytes(4);
-        }
-
-        if (header.length < 3) {
-            throw new BusinessException("Formato de arquivo inválido. Apenas imagens JPG ou PNG são permitidas.");
-        }
-
-        // Assinatura PNG: 89 50 4E 47
-        if (header.length >= 4
-                && header[0] == (byte) 0x89 && header[1] == (byte) 0x50
-                && header[2] == (byte) 0x4E && header[3] == (byte) 0x47) {
-            return "png";
-        }
-        // Assinatura JPEG: FF D8 FF
-        if (header[0] == (byte) 0xFF && header[1] == (byte) 0xD8 && header[2] == (byte) 0xFF) {
-            return "jpg";
-        }
-
-        throw new BusinessException("Formato de arquivo inválido. Apenas imagens JPG ou PNG são permitidas.");
-    }
-
-    private InventarioResponseDTO toResponseDTO(Inventario entity) {
-        return new InventarioResponseDTO(
-                entity.getId(),
-                entity.getNumeroTombo(),
-                entity.getTipoMovel().getId(),
-                entity.getTipoMovel().getNome(),
-                entity.getDescricaoCaracteristica().getId(),
-                entity.getDescricaoCaracteristica().getDescricao(),
-                entity.getAndar(),
-                entity.getAndar().getRotulo(),
-                entity.getSala().getId(),
-                entity.getSala().getNumeroIdentificacao(),
-                entity.getEstadoConservacao(),
-                entity.getEstadoConservacao().getRotulo(),
-                entity.getObservacao(),
-                entity.getFotoPath(),
-                entity.getFotoPath() != null && !entity.getFotoPath().isBlank(),
-                entity.isAtivo(),
-                entity.getDataCriacao(),
-                entity.getDataAtualizacao()
-        );
     }
 }

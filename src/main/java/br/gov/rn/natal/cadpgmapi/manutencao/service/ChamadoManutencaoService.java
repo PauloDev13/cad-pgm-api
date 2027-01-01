@@ -14,10 +14,12 @@ import br.gov.rn.natal.cadpgmapi.manutencao.domain.event.ChamadoResponsavelAlter
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.request.*;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.*;
 import br.gov.rn.natal.cadpgmapi.manutencao.listener.ChamadoNotificationListener;
+import br.gov.rn.natal.cadpgmapi.manutencao.mapper.ChamadoManutencaoMapper;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.*;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.specification.ChamadoManutencaoSpecification;
 import br.gov.rn.natal.cadpgmapi.repository.UsuarioRepository;
 import br.gov.rn.natal.cadpgmapi.security.AuthenticatedUserPrincipal;
+import br.gov.rn.natal.cadpgmapi.security.SecurityContextUtil;
 import br.gov.rn.natal.cadpgmapi.security.SecurityRoles;
 import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
 import lombok.RequiredArgsConstructor;
@@ -55,12 +57,13 @@ public class ChamadoManutencaoService {
     private final RequisicaoEcidadeService requisicaoEcidadeService;
     private final ApplicationEventPublisher eventPublisher;
     private final ChamadoProtocoloGeneratorService protocoloGeneratorService;
+    private final ChamadoManutencaoMapper chamadoMapper;
 
     @Transactional
     @Auditable(action = AuditAction.INSERT, entity = "Chamado de Manutenção")
     public ChamadoDetalheResponseDTO abrirChamado(AberturaChamadoRequestDTO dto) {
 
-        AuthenticatedUserPrincipal principal = getUsuarioAutenticado();
+        AuthenticatedUserPrincipal principal = SecurityContextUtil.requireAuthenticatedPrincipal();
 
         Usuario solicitante = usuarioRepository.getReferenceById(principal.id());
 
@@ -216,10 +219,10 @@ public class ChamadoManutencaoService {
 
     @Transactional(readOnly = true)
     public Page<ChamadoResumoResponseDTO> listarMeusChamados(Pageable pageable) {
-        AuthenticatedUserPrincipal principal = getUsuarioAutenticado();
+        AuthenticatedUserPrincipal principal = SecurityContextUtil.requireAuthenticatedPrincipal();
 
         return chamadoRepository.findBySolicitanteId(principal.id(), pageable)
-                .map(this::toResumoDTO);
+                .map(chamadoMapper::toResumoDTO);
     }
 
     @Transactional(readOnly = true)
@@ -232,7 +235,7 @@ public class ChamadoManutencaoService {
             Integer responsavelId,
             Pageable pageable
     ) {
-        AuthenticatedUserPrincipal principal = getUsuarioAutenticado();
+        AuthenticatedUserPrincipal principal = SecurityContextUtil.requireAuthenticatedPrincipal();
         /**
          * Identifica se o usuário autenticado possui o perfil 'admin' ou 'admin-daglc" para exibir todos
          * os registros independente do estado, mantendo a restrição para os demais perfis.
@@ -250,14 +253,14 @@ public class ChamadoManutencaoService {
                 responsavelId
         );
 
-        return chamadoRepository.findAll(spec, pageable).map(this::toResumoDTO);
+        return chamadoRepository.findAll(spec, pageable).map(chamadoMapper::toResumoDTO);
     }
 
 
     @Transactional
     @Auditable(action = AuditAction.UPDATE, entity = "Chamado de Manutenção")
     public ChamadoDetalheResponseDTO atualizarDadosAdministrativos(Integer id, AtualizarDadosAdministrativosRequestDTO dto) {
-        AuthenticatedUserPrincipal principal = getUsuarioAutenticado();
+        AuthenticatedUserPrincipal principal = SecurityContextUtil.requireAuthenticatedPrincipal();
         Usuario ator = usuarioRepository.getReferenceById(principal.id());
 
         ChamadoManutencao chamado = chamadoRepository.findById(id)
@@ -369,16 +372,16 @@ public class ChamadoManutencaoService {
 
         List<HistoricoChamadoResponseDTO> historico = historicoRepository.findByChamadoIdOrderByDataHoraAsc(id)
                 .stream()
-                .map(this::toHistoricoDTO)
+                .map(chamadoMapper::toHistoricoDTO)
                 .toList();
 
-        return toDetalheDTO(chamado, historico);
+        return chamadoMapper.toDetalheDTO(chamado, historico);
     }
 
     @Transactional
     @Auditable(action = AuditAction.UPDATE, entity = "Chamado de Manutenção")
     public ChamadoDetalheResponseDTO atribuirResponsavel(Integer id, AtribuicaoChamadoRequestDTO dto) {
-        AuthenticatedUserPrincipal principal = getUsuarioAutenticado();
+        AuthenticatedUserPrincipal principal = SecurityContextUtil.requireAuthenticatedPrincipal();
         Usuario ator = usuarioRepository.getReferenceById(principal.id());
 
         ChamadoManutencao chamado = chamadoRepository.findById(id)
@@ -506,7 +509,7 @@ public class ChamadoManutencaoService {
 
     @Transactional(readOnly = true)
     public ResumoChamadosResponsavelResponseDTO obterResumoChamadosResponsavel() {
-        AuthenticatedUserPrincipal principal = getUsuarioAutenticado();
+        AuthenticatedUserPrincipal principal = SecurityContextUtil.requireAuthenticatedPrincipal();
         ResumoChamadosResponsavelResponseDTO resumo = chamadoRepository.contarResumoAtivosPorResponsavel(
                 principal.id(),
                 ChamadoNotificationListener.ESTADOS_ATIVOS_RESPONSAVEL
@@ -517,7 +520,7 @@ public class ChamadoManutencaoService {
     @Transactional
     @Auditable(action = AuditAction.UPDATE, entity = "Chamado de Manutenção")
     public ChamadoDetalheResponseDTO iniciarAtendimento(Integer id, IniciarAtendimentoRequestDTO dto) {
-        AuthenticatedUserPrincipal principal = getUsuarioAutenticado();
+        AuthenticatedUserPrincipal principal = SecurityContextUtil.requireAuthenticatedPrincipal();
         Usuario ator = usuarioRepository.getReferenceById(principal.id());
 
         ChamadoManutencao chamado = chamadoRepository.findById(id)
@@ -584,7 +587,7 @@ public class ChamadoManutencaoService {
     @Transactional
     @Auditable(action = AuditAction.UPDATE, entity = "Chamado de Manutenção")
     public ChamadoDetalheResponseDTO concluirAtendimento(Integer id, ConcluirChamadoRequestDTO dto) {
-        AuthenticatedUserPrincipal principal = getUsuarioAutenticado();
+        AuthenticatedUserPrincipal principal = SecurityContextUtil.requireAuthenticatedPrincipal();
         Usuario ator = usuarioRepository.getReferenceById(principal.id());
 
         ChamadoManutencao chamado = chamadoRepository.findById(id)
@@ -667,7 +670,7 @@ public class ChamadoManutencaoService {
     @Transactional
     @Auditable(action = AuditAction.UPDATE, entity = "Chamado de Manutenção")
     public ChamadoDetalheResponseDTO cancelarChamado(Integer id, CancelarChamadoRequestDTO dto) {
-        AuthenticatedUserPrincipal principal = getUsuarioAutenticado();
+        AuthenticatedUserPrincipal principal = SecurityContextUtil.requireAuthenticatedPrincipal();
         Usuario autenticado = usuarioRepository.getReferenceById(principal.id());
 
         ChamadoManutencao chamado = chamadoRepository.findById(id)
@@ -765,26 +768,6 @@ public class ChamadoManutencaoService {
     /**
      * MÉTODOS AUXILIARES PRIVADOS
      */
-
-    // Busca o usuário autenticado
-    private  AuthenticatedUserPrincipal getUsuarioAutenticado() {
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-
-        if (auth == null || !auth.isAuthenticated()) {
-            throw new ForbiddenException("Usuário não autenticado no contexto de segurança.");
-        }
-
-        if (auth.getPrincipal() instanceof AuthenticatedUserPrincipal principal) {
-            return principal;
-        }
-
-        if (auth.getPrincipal() instanceof Usuario usuario) {
-            return AuthenticatedUserPrincipal.from(usuario);
-        }
-
-        throw new ForbiddenException("Usuário não autenticado no contexto de segurança.");
-    }
-
     // Verifica se o usuário possui autoridade 'admin' ou 'admin-daglc'
     private boolean possuiVisaoIrrrestritaFitla(AuthenticatedUserPrincipal usuario) {
         if(usuario == null || usuario.getAuthorities() == null) return false;
@@ -798,7 +781,7 @@ public class ChamadoManutencaoService {
 
     // Validas as permissões do usuário logado para acesso aos recursos
     private void validarPermissao(String authority) {
-        AuthenticatedUserPrincipal principal = getUsuarioAutenticado();
+        AuthenticatedUserPrincipal principal = SecurityContextUtil.requireAuthenticatedPrincipal();
         Usuario user = usuarioRepository.getReferenceById(principal.id());
 
         boolean hasAuth = principal.authorities().stream()
@@ -809,23 +792,6 @@ public class ChamadoManutencaoService {
         }
     }
 
-    // Gera um número único para o registro de protocolo
-    /**
-     * private synchronized String gerarProtocoloUnico() {
-        LocalDateTime agora = LocalDateTime.now();
-        String dataBase = agora.format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        long sequencialDia = chamadoRepository.countChamadosCriadosApos(LocalDate.now().atStartOfDay()) + 1;
-        return String.format("MAN-%s-%04d", dataBase, sequencialDia);
-    }
-     */
-
-    /**
-     * Valida as restrições de reatribuição de responsável (retorna HTTP 409 via BusinessException):
-     * - Item 1: usuário que já é responsável não pode reatribuir o chamado para si mesmo.
-     * - Item 2: quando o chamado ainda não possui responsável (ABERTO), a auto-atribuição inicial é permitida.
-     * - Item 3: qualquer operador (mesmo terceiro) não pode reatribuir para quem já é o responsável atual,
-     *           evitando regressão silenciosa de EM_ATENDIMENTO -> ATRIBUIDO e histórico/auditoria duplicados.
-     */
     private void validarReatribuicaoDeResponsavel(
             ChamadoManutencao chamado,
             Integer usuarioLogadoId,
@@ -860,86 +826,5 @@ public class ChamadoManutencaoService {
                     """.formatted(chamado.getProtocolo()).strip()
             );
         }
-    }
-
-    private ChamadoResumoResponseDTO toResumoDTO(ChamadoManutencao c) {
-        String local = (c.getSala() != null) ? c.getSala().getNumeroIdentificacao() : c.getLocalDescricao();
-        String solicitanteNome = c.getSolicitante().getName();
-        String responsavelNome = (c.getResponsavel() != null) ? c.getResponsavel().getName() : "Não atribuído";
-
-        return new ChamadoResumoResponseDTO(
-                c.getId(),
-                c.getProtocolo(),
-                c.getAndar(),
-                c.getAndar().getRotulo(),
-                local,
-                c.getSala() != null ? c.getSala().getId() : null,
-                c.getCategoria().getNome(),
-                c.getTipoServico().getNome(),
-                c.getEstado(),
-                c.getEstado().getRotulo(),
-                solicitanteNome,
-                responsavelNome,
-                c.getCriadoEm(),
-                c.getAtribuidoEm(),
-                c.getConcluidoEm()
-        );
-    }
-
-    private ChamadoDetalheResponseDTO toDetalheDTO(ChamadoManutencao c, List<HistoricoChamadoResponseDTO> historico) {
-        return new ChamadoDetalheResponseDTO(
-                c.getId(),
-                c.getProtocolo(),
-                c.getAndar(),
-                c.getAndar().getRotulo(),
-                c.getSala() != null ? c.getSala().getId() : null,
-                c.getSala() != null ? c.getSala().getNumeroIdentificacao() : null,
-                c.getLocalDescricao(),
-                c.getCategoria().getId(),
-                c.getCategoria().getNome(),
-                c.getSubcategoria().getId(),
-                c.getSubcategoria().getNome(),
-                c.getTipoServico().getId(),
-                c.getTipoServico().getNome(),
-                c.getDescricao(),
-                c.getEstado(),
-                c.getEstado().getRotulo(),
-                c.getPrioridade(),
-                c.getPrioridade().getRotulo(),
-                c.getPrazoConclusao(),
-                c.getMovelRelacionado(),
-                (c.getRequisicoesEcidade() != null)
-                        ? c.getRequisicoesEcidade().stream().map(requisicaoEcidadeService::toResponseDTO).toList()
-                        : List.of(),
-                c.getSolicitante().getId(),
-                c.getSolicitante().getName(),
-                c.getResponsavel() != null ? c.getResponsavel().getId() : null,
-                c.getResponsavel() != null ? c.getResponsavel().getName() : null,
-                c.getTipoExecutor(),
-                c.getTipoExecutor() != null ? c.getTipoExecutor().getRotulo() : null,
-                c.getOutroExecutor(),
-                c.getCriadoEm(),
-                c.getAtribuidoEm(),
-                c.getIniciadoEm(),
-                c.getConcluidoEm(),
-                c.getCanceladoEm(),
-                c.getMotivoCancelamento(),
-                historico
-        );
-    }
-
-    private HistoricoChamadoResponseDTO toHistoricoDTO(HistoricoChamado h) {
-        return new HistoricoChamadoResponseDTO(
-                h.getId(),
-                h.getEvento(),
-                h.getEvento().getDescricao(),
-                h.getEstadoAnterior(),
-                h.getEstadoNovo(),
-                h.getResponsavelAnterior() != null ? h.getResponsavelAnterior().getName() : null,
-                h.getResponsavelNovo() != null ? h.getResponsavelNovo().getName() : null,
-                h.getAtor().getName(),
-                h.getDataHora(),
-                h.getObservacao()
-        );
     }
 }

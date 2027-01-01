@@ -10,6 +10,7 @@ import br.gov.rn.natal.cadpgmapi.inventario.audit.InventarioAuditHelper;
 import br.gov.rn.natal.cadpgmapi.inventario.domain.entity.TipoMovel;
 import br.gov.rn.natal.cadpgmapi.inventario.dto.request.TipoMovelRequestDTO;
 import br.gov.rn.natal.cadpgmapi.inventario.dto.response.TipoMovelResponseDTO;
+import br.gov.rn.natal.cadpgmapi.inventario.mapper.TipoMovelMapper;
 import br.gov.rn.natal.cadpgmapi.inventario.repository.TipoMovelRepository;
 import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
 import lombok.RequiredArgsConstructor;
@@ -28,16 +29,15 @@ public class TipoMovelService {
 
     private final TipoMovelRepository tipoMovelRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final TipoMovelMapper tipoMovelMapper;
 
     @Transactional(readOnly = true)
-    @Cacheable(value = CacheNames.INVENTARIO_AUXILIARES_PAGINADO,
-            key = "{'tipoMovel', #termo, #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}")
     public Page<TipoMovelResponseDTO> listarPaginado(String termo, Pageable pageable) {
         Page<TipoMovel> pagina = (termo != null && !termo.isBlank())
                 ? tipoMovelRepository.findByNomeContainingIgnoreCase(termo.trim(), pageable)
                 : tipoMovelRepository.findAll(pageable);
 
-        return pagina.map(this::toResponseDTO);
+        return pagina.map(tipoMovelMapper::toResponseDTO);
     }
 
     @Transactional(readOnly = true)
@@ -45,13 +45,13 @@ public class TipoMovelService {
     public List<TipoMovelResponseDTO> listarAtivos() {
         return tipoMovelRepository.findByAtivoTrueOrderByNomeAsc()
                 .stream()
-                .map(this::toResponseDTO)
+                .map(tipoMovelMapper::toResponseDTO)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public TipoMovelResponseDTO buscarPorId(Integer id) {
-        return toResponseDTO(obterEntidadePorId(id));
+        return tipoMovelMapper.toResponseDTO(obterEntidadePorId(id));
     }
 
     @Transactional
@@ -77,7 +77,7 @@ public class TipoMovelService {
         // Invalida caches de TipoMovel após commit da inserção
         eventPublisher.publishEvent(new EntityChangeEvent(salvo));
 
-        return toResponseDTO(salvo);
+        return tipoMovelMapper.toResponseDTO(salvo);
     }
 
     @Transactional
@@ -110,7 +110,7 @@ public class TipoMovelService {
         // Invalida caches de TipoMovel após commit da atualização
         eventPublisher.publishEvent(new EntityChangeEvent(salvo));
 
-        return toResponseDTO(salvo);
+        return tipoMovelMapper.toResponseDTO(salvo);
     }
 
     @Transactional
@@ -133,19 +133,5 @@ public class TipoMovelService {
     public TipoMovel obterEntidadePorId(Integer id) {
         return tipoMovelRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Tipo de Bem não encontrado para o ID: " + id));
-    }
-
-    /**
-     * MÉTODOS PRIVADOS
-     */
-    private TipoMovelResponseDTO toResponseDTO(TipoMovel entity) {
-        return new TipoMovelResponseDTO(
-                entity.getId(),
-                entity.getNome(),
-                entity.getDescricao(),
-                entity.isAtivo(),
-                entity.getDataCriacao(),
-                entity.getDataAtualizacao()
-        );
     }
 }

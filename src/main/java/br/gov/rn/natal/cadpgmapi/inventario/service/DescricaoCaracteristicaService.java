@@ -11,6 +11,7 @@ import br.gov.rn.natal.cadpgmapi.inventario.domain.entity.DescricaoCaracteristic
 import br.gov.rn.natal.cadpgmapi.inventario.domain.entity.TipoMovel;
 import br.gov.rn.natal.cadpgmapi.inventario.dto.request.DescricaoCaracteristicaRequestDTO;
 import br.gov.rn.natal.cadpgmapi.inventario.dto.response.DescricaoCaracteristicaResponseDTO;
+import br.gov.rn.natal.cadpgmapi.inventario.mapper.DescricaoCaracteristicaMapper;
 import br.gov.rn.natal.cadpgmapi.inventario.repository.DescricaoCaracteristicaRepository;
 import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
 import lombok.RequiredArgsConstructor;
@@ -30,7 +31,7 @@ import java.util.Map;
 @Service
 @RequiredArgsConstructor
 public class DescricaoCaracteristicaService {
-
+    private final DescricaoCaracteristicaMapper caracteristicaMapper;
     private static final Map<String, String> ALLOWED_SORT_PROPERTIES = Map.of(
             "descricao", "descricao",
             "tipoMovelNome", "tipoMovel.nome",
@@ -51,15 +52,11 @@ public class DescricaoCaracteristicaService {
 
         return repository.findByTipoMovelIdAndAtivoTrueOrderByDescricaoAsc(tipoMovelId)
                 .stream()
-                .map(this::toResponseDTO)
+                .map(caracteristicaMapper::toResponseDTO)
                 .toList();
     }
 
     @Transactional(readOnly = true)
-    @Cacheable(value = CacheNames.INVENTARIO_AUXILIARES_PAGINADO,
-            key = "{'caracteristicas', #tipoMovelId, #descricao != null && !#descricao.isBlank() ? " +
-                    "#descricao.trim().toLowerCase() : null, #ativo, #pageable.pageNumber, " +
-                    "#pageable.pageSize, #pageable.sort.toString()}")
     public Page<DescricaoCaracteristicaResponseDTO> listarComFiltros(
             Integer tipoMovelId,
             String descricao,
@@ -77,12 +74,12 @@ public class DescricaoCaracteristicaService {
         Pageable safePageable = resolverPageableSeguro(pageable);
 
         return repository.buscarComFiltros(tipoMovelId, descricaoLimpa, ativo, safePageable)
-                .map(this::toResponseDTO);
+                .map(caracteristicaMapper::toResponseDTO);
     }
 
     @Transactional(readOnly = true)
     public DescricaoCaracteristicaResponseDTO buscarPorId(Integer id) {
-        return toResponseDTO(obterEntidadePorId(id));
+        return caracteristicaMapper.toResponseDTO(obterEntidadePorId(id));
     }
 
     @Transactional
@@ -110,7 +107,7 @@ public class DescricaoCaracteristicaService {
         // Invalida caches de CaracteristicaMovel após commit da inserção
         eventPublisher.publishEvent(new EntityChangeEvent(salva));
 
-        return toResponseDTO(salva);
+        return caracteristicaMapper.toResponseDTO(salva);
     }
 
     @Transactional
@@ -145,7 +142,7 @@ public class DescricaoCaracteristicaService {
         // Invalida caches de CaracteristicaMovel após commit da atualização
         eventPublisher.publishEvent(new EntityChangeEvent(salva));
 
-        return toResponseDTO(salva);
+        return caracteristicaMapper.toResponseDTO(salva);
     }
 
     @Transactional
@@ -179,18 +176,6 @@ public class DescricaoCaracteristicaService {
     /**
      * MÉTHODS PRIVADOS
      */
-    private DescricaoCaracteristicaResponseDTO toResponseDTO(DescricaoCaracteristica entity) {
-        return new DescricaoCaracteristicaResponseDTO(
-                entity.getId(),
-                entity.getTipoMovel().getId(),
-                entity.getTipoMovel().getNome(),
-                entity.getDescricao(),
-                entity.isAtivo(),
-                entity.getDataCriacao(),
-                entity.getDataAtualizacao()
-        );
-    }
-
     // Não permite mais de 100 registro por paginação
     private Pageable resolverPageableSeguro(Pageable pageable) {
         int page = pageable.isPaged() ? Math.max(pageable.getPageNumber(), 0) : 0;

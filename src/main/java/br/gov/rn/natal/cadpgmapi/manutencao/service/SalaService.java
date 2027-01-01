@@ -3,7 +3,6 @@ package br.gov.rn.natal.cadpgmapi.manutencao.service;
 import br.gov.rn.natal.cadpgmapi.audit.AuditContextHolder;
 import br.gov.rn.natal.cadpgmapi.audit.annotations.Auditable;
 import br.gov.rn.natal.cadpgmapi.audit.enums.AuditAction;
-import br.gov.rn.natal.cadpgmapi.config.CacheNames;
 import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
 import br.gov.rn.natal.cadpgmapi.exception.ResourceNotFoundException;
 import br.gov.rn.natal.cadpgmapi.inventario.repository.InventarioRepository;
@@ -12,12 +11,13 @@ import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.Sala;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.enums.AndarCodigo;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.request.SalaRequestDTO;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.SalaResponseDTO;
+import br.gov.rn.natal.cadpgmapi.manutencao.mapper.SalaMapper;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.ChamadoManutencaoRepository;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.SalaRepository;
 import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
+import br.gov.rn.natal.cadpgmapi.utils.StringNormalizationUtil;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -36,11 +36,9 @@ public class SalaService {
     private final ChamadoManutencaoRepository chamadoManutencaoRepository;
     private final InventarioRepository inventarioRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final SalaMapper salaMapper;
 
     @Transactional(readOnly = true)
-    @Cacheable(value = CacheNames.MANUTENCAO_SALAS_PAGINADAS,
-            key = "{'sala', #nome != null ? #nome.trim().toLowerCase() : '', " +
-                    "#andar, #ativo, #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}")
     public Page<SalaResponseDTO> listarPaginado(
             String nome,
             AndarCodigo andar,
@@ -64,19 +62,19 @@ public class SalaService {
             return cb.and(predicates.toArray(new Predicate[0]));
         };
 
-        return salaRepository.findAll(spec, pageable).map(this::toResponseDTO);
+        return salaRepository.findAll(spec, pageable).map(salaMapper::toResponseDTO);
     }
 
     @Transactional(readOnly = true)
     public SalaResponseDTO buscarPorId(Integer id) {
-        return toResponseDTO(obterEntidadePorId(id));
+        return salaMapper.toResponseDTO(obterEntidadePorId(id));
     }
 
     @Transactional
     @Auditable(action = AuditAction.INSERT, entity = "Sala")
     public SalaResponseDTO criar(SalaRequestDTO dto) {
         String identificacaoNormalizada = dto.numeroIdentificacao().trim();
-        String descricaoNormalizada = normalizarTextoOpcional(dto.descricao());
+        String descricaoNormalizada = StringNormalizationUtil.trimmedOrNull(dto.descricao());
 
         if (salaRepository.existsByNumeroIdentificacaoIgnoreCaseAndAndar(identificacaoNormalizada, dto.andar())) {
             throw new BusinessException(String.format(
@@ -101,7 +99,7 @@ public class SalaService {
         // Invalida caches de Sala após commit de inserção
         eventPublisher.publishEvent(new EntityChangeEvent(salva));
 
-        return toResponseDTO(salva);
+        return salaMapper.toResponseDTO(salva);
     }
 
     @Transactional
@@ -109,7 +107,7 @@ public class SalaService {
     public SalaResponseDTO atualizar(Integer id, SalaRequestDTO dto) {
         Sala existente = obterEntidadePorId(id);
         String identificacaoNormalizada = dto.numeroIdentificacao().trim();
-        String descricaoNormalizada = normalizarTextoOpcional(dto.descricao());
+        String descricaoNormalizada = StringNormalizationUtil.trimmedOrNull(dto.descricao());
 
         if (existente.getAndar() != dto.andar() && possuiVinculos(id)) {
             throw new BusinessException(String.format(
@@ -146,7 +144,7 @@ public class SalaService {
         // Invalida caches de Sala após commit de atualização
         eventPublisher.publishEvent(new EntityChangeEvent(salva));
 
-        return toResponseDTO(salva);
+        return salaMapper.toResponseDTO(salva);
     }
 
     @Transactional
@@ -219,23 +217,5 @@ public class SalaService {
     private boolean possuiVinculos(Integer salaId) {
         return chamadoManutencaoRepository.existsBySalaId(salaId)
                 || inventarioRepository.existsBySalaId(salaId);
-    }
-
-    private String normalizarTextoOpcional(String valor) {
-        if (valor == null || valor.isBlank()) {
-            return null;
-        }
-        return valor.trim();
-    }
-
-    private SalaResponseDTO toResponseDTO(Sala sala) {
-        return new SalaResponseDTO(
-                sala.getId(),
-                sala.getNumeroIdentificacao(),
-                sala.getAndar(),
-                sala.getAndar().getRotulo(),
-                sala.getDescricao(),
-                sala.isAtivo()
-        );
     }
 }

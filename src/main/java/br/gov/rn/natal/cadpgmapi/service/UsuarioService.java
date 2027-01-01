@@ -6,7 +6,6 @@ import br.gov.rn.natal.cadpgmapi.audit.enums.AuditAction;
 import br.gov.rn.natal.cadpgmapi.audit.utils.AuditDiffUtil;
 import br.gov.rn.natal.cadpgmapi.auth.dto.response.AdminResetPasswordResponseDTO;
 import br.gov.rn.natal.cadpgmapi.config.CacheNames;
-//import br.gov.rn.natal.cadpgmapi.dto.request.UsuarioRegisterRequestDTO;
 import br.gov.rn.natal.cadpgmapi.dto.request.UsuarioRequestDTO;
 import br.gov.rn.natal.cadpgmapi.dto.response.ServidorComboDTO;
 import br.gov.rn.natal.cadpgmapi.dto.response.UsuarioRegisterResponseDTO;
@@ -17,10 +16,10 @@ import br.gov.rn.natal.cadpgmapi.entity.Usuario;
 import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
 import br.gov.rn.natal.cadpgmapi.exception.ForbiddenException;
 import br.gov.rn.natal.cadpgmapi.mapper.UsuarioMapper;
-//import br.gov.rn.natal.cadpgmapi.mapper.UsuarioUpdateMapper;
 import br.gov.rn.natal.cadpgmapi.repository.PasswordResetTokenRepository;
 import br.gov.rn.natal.cadpgmapi.repository.ServidorRepository;
 import br.gov.rn.natal.cadpgmapi.repository.UsuarioRepository;
+import br.gov.rn.natal.cadpgmapi.security.SecurityContextUtil;
 import br.gov.rn.natal.cadpgmapi.security.SecurityRoles;
 import br.gov.rn.natal.cadpgmapi.service.generic.BaseGenericService;
 import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
@@ -48,7 +47,6 @@ import java.util.stream.Collectors;
 
 @Service
 public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDTO, UsuarioResponseDTO, Integer> {
-    public static final String ADMIN_USERNAME = "pgmnet";
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final String TEMP_PASSWORD_CHARS =
             "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
@@ -78,7 +76,9 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
     @Auditable(action = AuditAction.UPDATE, entity = "Usuário")
     public UsuarioResponseDTO updateProfile(Integer id, UsuarioUpdateDTO dto) {
         // Exige privilégio ADMIN na camada de serviço (defesa em profundidade)
-        requireAdminAuthority();
+        SecurityContextUtil.requireAuthority(
+                SecurityRoles.ADMIN,
+                "Acesso negado: operação restrita a administradores do sistema.");
 
         // Busca o usuário atual no banco
         Usuario existingUsuario = usuarioRepository.findById(id)
@@ -87,7 +87,7 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
         // Impede reativação se o servidor estiver com status 'excluído'
         if (existingUsuario.getServidor() != null && existingUsuario.getServidor().isExcluded() && dto.activated()) {
             throw new BusinessException(
-                    "O servidor vinculado encontra-se com cadastro <strong>excluído/desligado</strong>. " +
+                    "O servidor vinculado encontra-se com cadastro excluído/desligado. " +
                             "Não é permitido reativar o seu perfil de acesso."
             );
         }
@@ -96,7 +96,7 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
         if (!existingUsuario.getUsername().equalsIgnoreCase(dto.userName().trim())) {
             usuarioRepository.findByUserName(dto.userName().trim()).ifPresent(u -> {
                 if (!u.getId().equals(id)) {
-                    throw new BusinessException("Este login (<strong>" + dto.userName() + "</strong>) já está em uso.");
+                    throw new BusinessException("Este login (" + dto.userName() + ") já está em uso.");
                 }
             });
         }
@@ -112,7 +112,7 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
 
         // Somente o usuários administradores mudam permissões de outros usuários
         if (dto.permissions() != null) {
-            if (!hasAdminAuthority()) {
+            if (!SecurityContextUtil.hasAuthority(SecurityRoles.ADMIN)) {
                 throw new ForbiddenException("Apenas administradores podem alterar permissões de usuário.");
             }
             existingUsuario.setPermissions(new HashSet<>(dto.permissions()));
@@ -149,7 +149,9 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
     @Auditable(action = AuditAction.UPDATE, entity = "Usuário")
     public AdminResetPasswordResponseDTO resetPasswordByAdmin(Integer id) {
         // Exige privilégio ADMIN e protege o Super Admin 'pgmnet' contra reset por terceiros
-        requireAdminAuthority();
+        SecurityContextUtil.requireAuthority(
+                SecurityRoles.ADMIN,
+                "Acesso negado: operação restrita a administradores do sistema.");
 
         Usuario existingUsuario = repository.findById(id)
                 .orElseThrow(() -> new BusinessException("Usuário não encontrado"));
@@ -161,7 +163,7 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
         if (existingUsuario.getServidor() != null && existingUsuario.getServidor().isExcluded()) {
             throw new BusinessException(
                     "Não é permitido gerar senha temporária. O servidor vinculado a este usuário está " +
-                            "<strong>excluído/desligado</strong>."
+                            "excluído/desligado."
             );
         }
 
@@ -253,9 +255,11 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
     @Override
     protected void beforeCreate(UsuarioRequestDTO dto) {
         // Defesa em profundidade na criação de usuários
-        requireAdminAuthority();
+        SecurityContextUtil.requireAuthority(
+                SecurityRoles.ADMIN,
+                "Acesso negado: operação restrita a administradores do sistema.");
 
-        if (ADMIN_USERNAME.equalsIgnoreCase(dto.userName())) {
+        if (SecurityRoles.SYSTEM_ADMIN_USERNAME.equalsIgnoreCase(dto.userName())) {
 
             if (dto.servidorId() != null) {
                 throw new BusinessException("A conta de Administrador Geral ('pgmnet') não pode ser vinculada a um servidor.");
@@ -289,7 +293,9 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
     @Override
     protected void beforeUpdate(UsuarioRequestDTO dto, Usuario entity) {
         // Defesa em profundidade na atualização completa (PUT) de usuários
-        requireAdminAuthority();
+        SecurityContextUtil.requireAuthority(
+                SecurityRoles.ADMIN,
+                "Acesso negado: operação restrita a administradores do sistema.");
 
         onlyAdminMakeChange(entity);
 
@@ -301,7 +307,7 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
         // Impede reativação se o servidor estiver com status 'excluído'
         if (entity.getServidor() != null && entity.getServidor().isExcluded() && dto.activated()) {
             throw new BusinessException(
-                    "O servidor vinculado encontra-se com cadastro <strong>excluído/desligado</strong>. " +
+                    "O servidor vinculado encontra-se com cadastro excluído/desligado. " +
                             "Não é permitido reativar o seu perfil de acesso."
             );
         }
@@ -336,23 +342,22 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
         if (entity == null) return;
 
         // Defesa em profundidade na exclusão de usuários
-        requireAdminAuthority();
+        SecurityContextUtil.requireAuthority(
+                SecurityRoles.ADMIN,
+                "Acesso negado: operação restrita a administradores do sistema.");
 
-        String loggedUser = getLoggedUser();
+        String loggedUser = SecurityContextUtil.getLoggedUsername().get();
         String targetUser = entity.getUsername().trim();
 
         // Ninguém apaga o Administrador Geral
-        if (ADMIN_USERNAME.equalsIgnoreCase(targetUser)) {
-            throw new BusinessException("O (<strong>Administrador Geral</strong>) " +
-                    "não pode ser removido."
-            );
+        if (SecurityRoles.SYSTEM_ADMIN_USERNAME.equalsIgnoreCase(targetUser)) {
+            throw new BusinessException("O (Administrador Geral) não pode ser removido.");
         }
 
         if (targetUser.equalsIgnoreCase(loggedUser)) {
-            throw new BusinessException("Você não pode excluir o seu <strong>próprio perfil</strong>.");
+            throw new BusinessException("Você não pode excluir o seu próprio perfil.");
         }
 
-        // CORREÇÃO: Quebra o vínculo bidirecional em memória com o Servidor.
         // Isso impede que o Hibernate veja o Servidor apontando para o Usuário deletado no flush.
         if (entity.getServidor() != null) {
             entity.getServidor().setUsuario(null);
@@ -372,47 +377,16 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
                 .collect(Collectors.joining());
     }
 
-    // Pega o login de quem fez a requisição
-    private String getLoggedUser() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-
-        if (authentication != null && authentication.isAuthenticated() && !authentication.getPrincipal().equals("anonymousUser")) {
-            // O getName() retorna o "subject" do token, que no nosso caso é o username (login)
-            return authentication.getName();
-        }
-        return null;
-    }
-
     // Impede outro usuário de alterar os dados do Administrador Geral
     private void onlyAdminMakeChange(Usuario existingUsuario) {
-        String loggedUser = getLoggedUser();
+        String loggedUser = SecurityContextUtil.getLoggedUsername().get();
         String targetUser = existingUsuario.getUsername().trim();
 
-        if (ADMIN_USERNAME.equalsIgnoreCase(targetUser)) {
-            if (!ADMIN_USERNAME.equalsIgnoreCase(loggedUser)) {
-                throw new BusinessException("<strong>ACESSO NEGADO</strong>: Apenas o próprio " +
+        if (SecurityRoles.SYSTEM_ADMIN_USERNAME.equalsIgnoreCase(targetUser)) {
+            if (!SecurityRoles.SYSTEM_ADMIN_USERNAME.equalsIgnoreCase(loggedUser)) {
+                throw new BusinessException("ACESSO NEGADO: Apenas o próprio " +
                         "Administrador Geral pode alterar os seus dados.");
             }
         }
-    }
-
-    // Restringe a operação somente para usuários administradores
-    private void requireAdminAuthority() {
-        if (!hasAdminAuthority()) {
-            throw new ForbiddenException("Acesso negado: operação restrita a administradores do sistema.");
-        }
-    }
-
-    // Verifica se o usuário logado tem poderes de administrador geral
-    private boolean hasAdminAuthority() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-
-        if (authentication == null || !authentication.isAuthenticated()) {
-            return false;
-        }
-
-        return authentication.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority)
-                .anyMatch(SecurityRoles.ADMIN::equalsIgnoreCase);
     }
 }

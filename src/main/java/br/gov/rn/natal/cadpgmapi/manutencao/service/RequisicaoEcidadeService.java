@@ -4,6 +4,7 @@ import br.gov.rn.natal.cadpgmapi.exception.ResourceNotFoundException;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.ChamadoManutencao;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.RequisicaoEcidade;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.RequisicaoEcidadeResponseDTO;
+import br.gov.rn.natal.cadpgmapi.manutencao.mapper.RequisicaoEcidadeMapper;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.ChamadoManutencaoRepository;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.RequisicaoEcidadeRepository;
 import lombok.RequiredArgsConstructor;
@@ -20,12 +21,13 @@ import java.util.stream.Collectors;
 public class RequisicaoEcidadeService {
     private final RequisicaoEcidadeRepository requisicaoRepository;
     private final ChamadoManutencaoRepository chamadoRepository;
+    private final RequisicaoEcidadeMapper requisicaoMapper;
 
     @Transactional(readOnly = true)
     public List<RequisicaoEcidadeResponseDTO> listarPorChamado(Integer chamadoId) {
         return requisicaoRepository.findByChamadoIdOrderByCriadoEmAsc(chamadoId)
                 .stream()
-                .map(this::toResponseDTO)
+                .map(requisicaoMapper::toResponseDTO)
                 .toList();
     }
 
@@ -59,12 +61,5 @@ public class RequisicaoEcidadeService {
         }
 
         return listarPorChamado(chamadoId);
-    }
-    public RequisicaoEcidadeResponseDTO toResponseDTO(RequisicaoEcidade entity) {
-        return new RequisicaoEcidadeResponseDTO(
-                entity.getId(),
-                entity.getNumeroRequisicao(),
-                entity.getCriadoEm()
-        );
     }
 }

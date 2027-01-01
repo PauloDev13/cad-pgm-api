@@ -16,6 +16,7 @@ import br.gov.rn.natal.cadpgmapi.manutencao.dto.request.TipoServicoRequestDTO;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.CategoriaDemandaResponseDTO;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.SubcategoriaResponseDTO;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.TipoServicoResponseDTO;
+import br.gov.rn.natal.cadpgmapi.manutencao.mapper.CatalogoManutencaoMapper;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.CategoriaRepository;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.SubcategoriaRepository;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.TipoServicoRepository;
@@ -39,30 +40,25 @@ public class CatalogoManutencaoService {
     private final TipoServicoRepository tipoServicoRepository;
     private final SubcategoriaRepository subcategoriaRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final CatalogoManutencaoMapper catalogoMapper;
 
-                    // ==============================
-                    //          TABELAS
-                    // ==============================
-
-    /*
-     * LISTA TODAS AS CATEGORIAS (ATIVAS/INATIVAS) COM PAGINAÇÃO (ADMINISTRATIVO)
+    /**
+     * ===========================================================================
+     * LISTA CATEGORIAS (ATIVAS/INATIVAS) COM PAGINAÇÃO (ADMINISTRATIVO)
+     *============================================================================
      */
     @Transactional(readOnly = true)
-    @Cacheable(value = CacheNames.MANUTENCAO_CATALOGO_PAGINADO,
-            key = "{ 'categorias', #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString() }"
-    )
     public Page<CategoriaDemandaResponseDTO> listarCategoriasPaginada(Pageable pageable) {
         return categoriaRepository.findAll(pageable)
-                .map(this::toCategoriaDTO);
+                .map(catalogoMapper::toCategoriaDTO);
     }
 
     /*
-     * LISTA TODAS AS SUBCATEGORIAS (ATIVAS/INATIVAS) COM FILTROS OPCIONAIS E PAGINAÇÃO (ADMINISTRATIVO)
+     * =========================================================================================
+     * LISTA SUBCATEGORIAS (ATIVAS/INATIVAS) COM FILTROS OPCIONAIS E PAGINAÇÃO (ADMINISTRATIVO)
+     * * ======================================================================================
      */
     @Transactional(readOnly = true)
-    @Cacheable(value = CacheNames.MANUTENCAO_CATALOGO_PAGINADO,
-            key = "{ 'subcategorias', #categoriaId, #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString() }"
-    )
     public Page<SubcategoriaResponseDTO> listarSubcategoriasPaginada(
             Integer categoriaId,
             Pageable pageable) {
@@ -75,17 +71,15 @@ public class CatalogoManutencaoService {
             page = subcategoriaRepository.findAll(pageable);
         }
 
-        return page.map(this::toSubcategoriaDTO);
+        return page.map(catalogoMapper::toSubcategoriaDTO);
     }
 
     /**
-    * LISTA TIPOS DE SERVIÇOS (ATIVOS E INATIVOS) COM FILTROS OPCIONAIS E PAGINAÇÃO (ADMINISTRATIVO)
+     *================================================================================================
+     * LISTA TIPOS DE SERVIÇOS (ATIVOS E INATIVOS) COM FILTROS OPCIONAIS E PAGINAÇÃO (ADMINISTRATIVO)
+     *===============================================================================================
    */
     @Transactional(readOnly = true)
-    @Cacheable(value = CacheNames.MANUTENCAO_CATALOGO_PAGINADO,
-            key = "{ 'tiposServico', #subcategoriaId, #pageable.pageNumber, " +
-                    "#pageable.pageSize, #pageable.sort.toString() }"
-    )
     public Page<TipoServicoResponseDTO> listarTiposServicosPaginada(
             Integer subcategoriaId,
             Pageable pageable) {
@@ -97,64 +91,64 @@ public class CatalogoManutencaoService {
         } else {
             page = tipoServicoRepository.findAll(pageable);
         }
-        return page.map(this::toTipoDTO);
+        return page.map(catalogoMapper::toTipoDTO);
     }
 
-                        // ==============================
-                        //          DROPDOWNS
-                        // ==============================
-
-    /*
-     LISTA TODAS AS CATEGORIAS ATIVAS (DROPDOWN EM CASCATA - NÍVEL 1)
+    /**
+     * ===================================================================
+     * LISTA TODAS AS CATEGORIAS ATIVAS (DROPDOWN EM CASCATA - NÍVEL 1)
+     *=====================================================================
      */
     @Transactional(readOnly = true)
     @Cacheable(CacheNames.MANUTENCAO_CATEGORIAS_ATIVAS)
     public List<CategoriaDemandaResponseDTO> listarCategoriasAtivas() {
         return categoriaRepository.findByAtivoTrueOrderByOrdemExibicaoAscNomeAsc()
                 .stream()
-                .map(this::toCategoriaDTO)
+                .map(catalogoMapper::toCategoriaDTO)
                 .toList();
     }
 
-    /*
+    /**
+     *===================================================================================
      * LISTA TODAS AS SUBCATEGORIAS ATIVAS POR CATEGORIA (DROPDOWN EM CASCATA - NÍVEL 2)
+     *===================================================================================
      */
     @Transactional(readOnly = true)
     @Cacheable(value = CacheNames.MANUTENCAO_SUBCATEGORIAS_POR_CAT, key = "#categoriaId")
     public List<SubcategoriaResponseDTO> listarSubcategoriasAtivasPorCategoria(Integer categoriaId) {
         return subcategoriaRepository.findByCategoriaIdAndAtivoTrueOrderByOrdemExibicaoAscNomeAsc(categoriaId)
                 .stream()
-                .map(this::toSubcategoriaDTO)
+                .map(catalogoMapper::toSubcategoriaDTO)
                 .toList();
     }
 
-    /*
+    /**
+     *====================================================================================
      * LISTA TODAS AS SUBCATEGORIAS ATIVAS POR CATEGORIA (DROPDOWN EM CASCATA - NÍVEL 2)
+     *====================================================================================
      */
     @Transactional(readOnly = true)
     @Cacheable(CacheNames.MANUTENCAO_SUBCATEGORIAS_ATIVAS)
     public List<SubcategoriaResponseDTO> listarSubcategoriasAtivas() {
         return subcategoriaRepository.findByAtivoTrueOrderByOrdemExibicaoAscNomeAsc()
                 .stream()
-                .map(this::toSubcategoriaDTO)
+                .map(catalogoMapper::toSubcategoriaDTO)
                 .toList();
     }
 
     /**
-    * LISTA TOS TIPOS DE SERVIÇOS ATIVOS POR SUBCATEGORIA (DROPDOWN EM CASCATA - NÍVEL 3)
-   */
+     *====================================================================================
+     * LISTA TOS TIPOS DE SERVIÇOS ATIVOS POR SUBCATEGORIA (DROPDOWN EM CASCATA - NÍVEL 3)
+     *====================================================================================
+     */
     @Transactional(readOnly = true)
     @Cacheable(value = CacheNames.MANUTENCAO_TIPOS_POR_SUB, key = "#subcategoriaId")
     public List<TipoServicoResponseDTO> listarTiposAtivosPorSubcategoria(Integer subcategoriaId) {
         return tipoServicoRepository.findBySubcategoriaIdAndAtivoTrueOrderByOrdemExibicaoAscNomeAsc(subcategoriaId)
                 .stream()
-                .map(this::toTipoDTO)
+                .map(catalogoMapper::toTipoDTO)
                 .toList();
     }
-
-    // ==============================
-    //              CREATE
-    // ==============================
 
     /**
     * CRIAR UMA NOVA CATEGORIA
@@ -181,7 +175,7 @@ public class CatalogoManutencaoService {
         // Invalida caches de Categoria após commit de inserção
         eventPublisher.publishEvent(new EntityChangeEvent(salva));
 
-        return toCategoriaDTO(salva);
+        return catalogoMapper.toCategoriaDTO(salva);
     }
 
     /**
@@ -226,7 +220,7 @@ public class CatalogoManutencaoService {
         // Invalida caches de Subcategoria após commit inserção
         eventPublisher.publishEvent(new EntityChangeEvent(salva));
 
-        return toSubcategoriaDTO(salva);
+        return catalogoMapper.toSubcategoriaDTO(salva);
     }
 
     /**
@@ -272,12 +266,8 @@ public class CatalogoManutencaoService {
         // Invalida caches de TipoServico após commit de inserção
         eventPublisher.publishEvent(new EntityChangeEvent(salvo));
 
-        return toTipoDTO(salvo);
+        return catalogoMapper.toTipoDTO(salvo);
     }
-
-    // ==============================
-    //              UPDATES
-    // ==============================
 
     /*
     * ATUALIZAR UMA CATEGORIA
@@ -318,7 +308,7 @@ public class CatalogoManutencaoService {
         // Invalida caches de Categoria após commit de atualização
         eventPublisher.publishEvent(new EntityChangeEvent(cat));
 
-        return toCategoriaDTO(cat);
+        return catalogoMapper.toCategoriaDTO(cat);
     }
 
     /*
@@ -379,7 +369,7 @@ public class CatalogoManutencaoService {
         // Invalida caches de Subcategoria após commit atualização
         eventPublisher.publishEvent(new EntityChangeEvent(salva));
 
-        return toSubcategoriaDTO(salva);
+        return catalogoMapper.toSubcategoriaDTO(salva);
     }
 
     /**
@@ -433,12 +423,8 @@ public class CatalogoManutencaoService {
         // Invalida cache de TipoServico após commit de atualização
         eventPublisher.publishEvent(new EntityChangeEvent(salvo));
 
-        return toTipoDTO(salvo);
+        return catalogoMapper.toTipoDTO(salvo);
     }
-
-    // =================================================
-    //              UPDATE ADMINISTRATIVOS
-    // =================================================
 
     /**
      *  ALTERAR STATUS DE CATEGORIA COM PROPAGAÇÃO TRANSACIONAL EM CASCATA
@@ -572,59 +558,7 @@ public class CatalogoManutencaoService {
     }
 
     /**
-     * MÉTODOS PRIVADOS
-     */
-
-    // Mapeia a entidade Categoria o Record CategoriaDemandaResponseDTO
-    private CategoriaDemandaResponseDTO toCategoriaDTO(CategoriaDemanda cat) {
-        return new CategoriaDemandaResponseDTO(
-                cat.getId(),
-                cat.getNome(),
-                cat.getDescricao(),
-                cat.isAtivo(),
-                cat.getOrdemExibicao()
-        );
-    }
-
-    /**
-     * Mapeia a entidade Tipo Servico para o Record TipoServicoResponseDTO,
-     * navegando pelo relacionamento com Subcategoria de forma segura.
-     */
-    private TipoServicoResponseDTO toTipoDTO(TipoServico tipo) {
-        return new TipoServicoResponseDTO(
-                tipo.getId(),
-                tipo.getCategoria().getId(),
-                tipo.getCategoria().getNome(),
-                tipo.getSubcategoria().getId(),
-                tipo.getSubcategoria().getNome(),
-                tipo.getNome(),
-                tipo.getDescricao(),
-                tipo.isAtivo(),
-                tipo.getOrdemExibicao()
-        );
-    }
-
-    /**
-     * Mapeia a entidade Subcategoria para o Record SubcategoriaResponseDTO,
-     * navegando pelo relacionamento com Categoria de forma segura.
-     */
-    private SubcategoriaResponseDTO toSubcategoriaDTO(Subcategoria sub) {
-        return new SubcategoriaResponseDTO(
-                sub.getId(),
-                sub.getCategoria().getId(),
-                sub.getCategoria().getNome(),
-                sub.getNome(),
-                sub.getDescricao(),
-                sub.isAtivo(),
-                sub.getOrdemExibicao(),
-                sub.getPrazoEstimadoDias(),
-                sub.isRequerTombamento()
-        );
-    }
-
-    /**
-     * Helper privado compartilhado entre atualizarCategoria e alterarStatusCategoria
-     * para evitar self-invocation em méthod @Auditable e retornar os itens afetados em cascata.
+     * MÉTODOS AUXILIARES PRIVADOS
      */
     private CatalogoAuditHelper.CascataResumo aplicarStatusCategoriaComCascata(CategoriaDemanda categoria, boolean ativo) {
         categoria.setAtivo(ativo);
