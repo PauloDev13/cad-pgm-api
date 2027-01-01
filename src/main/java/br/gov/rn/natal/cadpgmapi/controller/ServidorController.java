@@ -6,6 +6,7 @@ import br.gov.rn.natal.cadpgmapi.dto.response.*;
 import br.gov.rn.natal.cadpgmapi.entity.Servidor;
 import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
 import br.gov.rn.natal.cadpgmapi.load_pdf.services.DocumentoStorageService;
+import br.gov.rn.natal.cadpgmapi.load_pdf.services.MediaStreamingService;
 import br.gov.rn.natal.cadpgmapi.security.SecurityRoles;
 import br.gov.rn.natal.cadpgmapi.service.ServidorService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -22,19 +23,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
-import org.springframework.http.CacheControl;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.*;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -51,14 +42,15 @@ public class ServidorController extends BaseController<
         Servidor, ServidorRequestDTO, ServidorResponseDTO, Integer> {
 
     private final ServidorService service;
-    private final DocumentoStorageService storageService;
+    private final MediaStreamingService mediaStreamingService;
 
     public ServidorController(
             ServidorService service,
-            DocumentoStorageService storageService) {
+            MediaStreamingService mediaStreamingService
+           ) {
         super(service);
         this.service = service;
-        this.storageService = storageService;
+        this.mediaStreamingService = mediaStreamingService;
     }
 
     // Ensina ao pai como extrair o ID para montar a URL do HTTP 201
@@ -235,29 +227,13 @@ public class ServidorController extends BaseController<
     @Operation(summary = "Busca a foto de perfil do Servidor ativo ou desligado",
             description = "Exibe a foto do Servidor ativo ou desligado no formulário de cadastro")
     public ResponseEntity<InputStreamResource> exibirFotoPerfil(
-            @PathVariable Integer servidorId
+            @PathVariable Integer servidorId,
+            @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch
     ) throws IOException {
 
         // Retorna o caminho da foto gravada no BD
         String photoPath = service.getPhotoPathById(servidorId);
 
-        if (photoPath == null) {
-            // Se não tiver foto, retorna um 404 limpo (o frontend trata mostrando uma foto cinza padrão)
-            return ResponseEntity.notFound().build();
-        }
-
-        // Puxa o fluxo do MinIO (o "túnel")
-        InputStream streamMinio = storageService.getDownloadStream(photoPath);
-
-        // Descobre o Content-Type para avisar o navegador se é JPG ou PNG
-        MediaType mediaType = photoPath.endsWith(".png")
-                ? MediaType.IMAGE_PNG
-                : MediaType.IMAGE_JPEG;
-
-        // (Streaming + Cache por 30 dias)
-        return ResponseEntity.ok()
-                .cacheControl(CacheControl.maxAge(30, TimeUnit.DAYS))
-                .contentType(mediaType)
-                .body(new InputStreamResource(streamMinio));
+        return mediaStreamingService.streamImage(photoPath, ifNoneMatch);
     }
 }

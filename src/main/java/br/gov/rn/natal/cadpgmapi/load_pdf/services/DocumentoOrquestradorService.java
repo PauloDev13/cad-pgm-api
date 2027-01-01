@@ -1,6 +1,7 @@
 package br.gov.rn.natal.cadpgmapi.load_pdf.services;
 
 import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
+import br.gov.rn.natal.cadpgmapi.utils.MediaValidator;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -13,9 +14,14 @@ import java.util.List;
 @Service
 public class DocumentoOrquestradorService {
     private final ServidorDocumentoService documentoService;
+    private final MediaValidator mediaValidator;
 
-    public DocumentoOrquestradorService(ServidorDocumentoService documentoService) {
+    public DocumentoOrquestradorService(
+            ServidorDocumentoService documentoService,
+            MediaValidator mediaValidator
+    ) {
         this.documentoService = documentoService;
+        this.mediaValidator = mediaValidator;
     }
 
     /**
@@ -23,19 +29,21 @@ public class DocumentoOrquestradorService {
      * Como ele chama o 'documentoService' de FORA, o Spring intercepta
      * a chamada e a auditoria funciona perfeitamente!
      */
-    public void processBatchUpload(Integer servidorId, List<MultipartFile> files) throws IOException {
-        // 1. Laço de repetição: processa cada arquivo individualmente
+    public void processBatchUpload(
+            Integer servidorId,
+            List<MultipartFile> files
+    ) throws IOException {
+        // Laço de repetição: processa cada arquivo individualmente
         for (MultipartFile file : files) {
             if (file.isEmpty()) continue;
 
-            // 2. Regra de Negócio: Validação de Magic Numbers
-            validateFile(file);
+            // Validação de Magic Numbers
+            mediaValidator.validatePdf(file);
 
-            // 3. Regra de Negócio: limpa o nome do arquivo de caracteres especiais, etc
+            // Regra de Negócio: limpa o nome do arquivo de caracteres especiais, etc
             String clearName = clearFileName(file.getOriginalFilename());
 
-            // 4. Delega para o método que salva individualmente
-            // Como esse método tem @Transactional, cada arquivo salvo é uma transação independente!
+            // Delega para o método que salva individualmente
             documentoService.attachDocument(servidorId, file, clearName);
         }
     }
@@ -55,8 +63,10 @@ public class DocumentoOrquestradorService {
     }
 
 
-    // ******** MÉTODOS AUXILIARES ********
-    // Limpa o nome do arquivo PDF enviado (retira caracteres especiais, etc)
+    /**
+     * MÉTODOS AUXILIARES PRIVADOS
+     * Limpa o nome do arquivo PDF enviado (retira caracteres especiais, etc)
+     */
     private String clearFileName(String nomeOriginal) {
 
         if (nomeOriginal == null || nomeOriginal.isBlank()) {
@@ -78,27 +88,6 @@ public class DocumentoOrquestradorService {
         }
 
         return nomeLimpo.toLowerCase();
-    }
-
-    private void validateFile(MultipartFile file) throws IOException {
-        // 1. Regra de Negócio: Validação de Extensão
-        if (!"application/pdf".equalsIgnoreCase(file.getContentType())) {
-            throw new BusinessException("O arquivo '" + file.getOriginalFilename() + "' não é um PDF válido.");
-        }
-
-        // try-with-resources + readNBytes(4) + charset explícito US_ASCII
-        try (InputStream is = file.getInputStream()) {
-            byte[] header = is.readNBytes(4);
-            String magicNumber = new String(header, StandardCharsets.US_ASCII);
-
-            if (header.length < 4 || !"%PDF".equals(magicNumber)) {
-                throw new BusinessException(
-                        "O arquivo '" + file.getOriginalFilename() + "' não é um PDF válido ou está corrompido."
-                );
-            }
-        } catch (IOException e) {
-            throw new BusinessException("Erro ao ler o arquivo '" + file.getOriginalFilename() + "'.");
-        }
     }
 
 }

@@ -2,6 +2,9 @@ package br.gov.rn.natal.cadpgmapi.security;
 
 public final class SecurityRoles {
 
+    /** Login reservado da conta de Administrador Geral do sistema */
+    public static final String SYSTEM_ADMIN_USERNAME = "pgmnet";
+
     private SecurityRoles() {
         // Classe utilitária - não instanciável
     }

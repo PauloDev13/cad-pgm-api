@@ -6,16 +6,14 @@ import br.gov.rn.natal.cadpgmapi.config.CacheNames;
 import br.gov.rn.natal.cadpgmapi.dto.request.FeriadoRequestDTO;
 import br.gov.rn.natal.cadpgmapi.dto.response.FeriadoResponseDTO;
 import br.gov.rn.natal.cadpgmapi.entity.Feriado;
-import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
 import br.gov.rn.natal.cadpgmapi.exception.ResourceNotFoundException;
 import br.gov.rn.natal.cadpgmapi.mapper.FeriadoMapper;
 import br.gov.rn.natal.cadpgmapi.repository.FeriadoRepository;
 import br.gov.rn.natal.cadpgmapi.service.generic.BaseNameGenericService;
+import br.gov.rn.natal.cadpgmapi.service.validation.UniquenessValidator;
 import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,30 +32,11 @@ public class FeriadoService extends BaseNameGenericService<Feriado, FeriadoReque
         feriadoRepository = repository;
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    @Cacheable(value = CacheNames.AUXILIARES_PAGINADAS,
-            key = "{'feriado', 'all', #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}")
-    public Page<FeriadoResponseDTO> findAll(Pageable pageable) {
-        return super.findAll(pageable);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    @Cacheable(value = CacheNames.AUXILIARES_PAGINADAS,
-            key = "{'feriado', 'filter', #filter != null ? #filter.trim().toLowerCase() : '', #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}")
-    public Page<FeriadoResponseDTO> findByFilterName(String filter, Pageable pageable) {
-        // Chamar repository diretamente se filter vazio evita preocupação com self-invocation de super.findAll
-        if (filter == null || filter.trim().isEmpty()) {
-            return super.findAll(pageable);
-        }
-        return super.findByFilterName(filter, pageable);
-    }
-
-    // ================================================================
-    // CONSULTAS COM CACHE PARA O RELATÓRIO DE FOLHA DE PONTO
-    // ================================================================
-
+    /**
+     * ================================================================
+     * MÉTODOS SOBRESCRITOS EXCLUSIVAMENTE PARA GERENCIAMENTO DO CACHE
+     * ================================================================
+     */
     @Transactional(readOnly = true)
     @Cacheable(value = CacheNames.FERIADOS, key = "#mes != null ? #mes : 'todos'")
     public List<FeriadoResponseDTO> findAtivos(Integer mes) {
@@ -72,10 +51,10 @@ public class FeriadoService extends BaseNameGenericService<Feriado, FeriadoReque
         return mapper.toDtoList(feriados);
     }
 
-    // ================================================================
-    // ATUALIZAÇÃO ATÔMICA DO CHECKBOX (STATUS ATIVO)
-    // ================================================================
-
+    /**==================================================
+     * ATUALIZAÇÃO ATÔMICA DO CHECKBOX (STATUS ATIVO)
+     * ==================================================
+     */
     @Transactional
     @Auditable(action = AuditAction.UPDATE)
     public FeriadoResponseDTO toggleStatus(Integer id, Boolean novoStatus) {
@@ -92,24 +71,30 @@ public class FeriadoService extends BaseNameGenericService<Feriado, FeriadoReque
         return mapper.toDto(saved);
     }
 
-    // ================================================================
-    // REGRAS DE NEGÓCIO E VALIDAÇÕES (HOOKS DO BASE SERVICE)
-    // ================================================================
-
+    /**
+     * ===========================================================
+     * REGRAS DE NEGÓCIO E VALIDAÇÕES (HOOKS DO BASE SERVICE)
+     * ===========================================================
+     */
     @Override
     protected void beforeCreate(FeriadoRequestDTO dto) {
-        if (feriadoRepository.existsByData(dto.data())) {
-            throw new BusinessException("Já existe um <strong>Feriado/Ponto Facultativo</strong> cadastrado para a data (<strong>"
-                    + dto.data() + "</strong>).");
-        }
+        UniquenessValidator.ensureUniqueValueOnCreate(
+                "Feriado/Ponto Facultativo",
+                dto.data(),
+                feriadoRepository::existsByData
+        );
     }
+
     @Override
     protected void beforeUpdate(FeriadoRequestDTO dto, Feriado existingFeriado) {
-        if (!existingFeriado.getData().equals(dto.data())) {
-            if (feriadoRepository.existsByDataAndIdNot(dto.data(), existingFeriado.getId())) {
-                throw new BusinessException("Já existe outro <strong>Feriado/Ponto Facultativo</strong> cadastrado para a data (<strong>"
-                        + dto.data() + "</strong>).");
-            }
-        }
+        UniquenessValidator.ensureUniqueValueOnUpdate(
+                "Feriado/Ponto Facultativo",
+                existingFeriado.getData(),
+                dto.data(),
+                d -> feriadoRepository.existsByDataAndIdNot(
+                        d,
+                        existingFeriado.getId()
+                )
+        );
     }
 }

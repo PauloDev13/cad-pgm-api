@@ -3,9 +3,13 @@ package br.gov.rn.natal.cadpgmapi.manutencao.audit;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.CategoriaDemanda;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.Subcategoria;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.TipoServico;
+import static br.gov.rn.natal.cadpgmapi.audit.utils.AuditDiffFormatter.appendDiff;
+import static br.gov.rn.natal.cadpgmapi.audit.utils.AuditDiffFormatter.finalizarDiff;
+import static br.gov.rn.natal.cadpgmapi.audit.utils.AuditDiffFormatter.formatarBooleano;
+import static br.gov.rn.natal.cadpgmapi.audit.utils.AuditDiffFormatter.formatarStatus;
+import static br.gov.rn.natal.cadpgmapi.audit.utils.AuditDiffFormatter.formatarTexto;
 
 import java.util.List;
-import java.util.Objects;
 
 /**
  * Utilitário para capturar snapshots e formatar mensagens padronizadas de auditoria
@@ -17,11 +21,17 @@ public final class CatalogoAuditHelper {
         throw new IllegalStateException("Classe utilitária não deve ser instanciada.");
     }
 
-    // =========================================================
-    // SNAPSHOTS IMUTÁVEIS (Capturados antes dos setters no Update)
-    // =========================================================
-
-    public record CategoriaSnapshot(String nome, String descricao, Integer ordemExibicao, boolean ativo) {
+    /**
+     * =============================================================
+     * SNAPSHOTS IMUTÁVEIS (Capturados antes dos setters no Update)
+     * =============================================================
+     */
+    public record CategoriaSnapshot(
+            String nome,
+            String descricao,
+            Integer ordemExibicao,
+            boolean ativo
+    ) {
         public static CategoriaSnapshot from(CategoriaDemanda entity) {
             return new CategoriaSnapshot(
                     entity.getNome(),
@@ -84,10 +94,11 @@ public final class CatalogoAuditHelper {
         }
     }
 
-    // =========================================================
-    // FORMATADORES DE CRIAÇÃO (INSERT)
-    // =========================================================
-
+    /**
+     * ====================================
+     * FORMATADORES DE CRIAÇÃO (INSERT)
+     * ====================================
+     */
     public static String formatarInclusaoCategoria(CategoriaDemanda cat) {
         return String.format(
                 "INCLUSÃO: Categoria '%s' cadastrada (ID: %d). Descrição: %s. Ordem: %d. Status: %s.",
@@ -128,10 +139,11 @@ public final class CatalogoAuditHelper {
         );
     }
 
-    // =========================================================
-    // FORMATADORES DE ATUALIZAÇÃO CADASTRAL (UPDATE)
-    // =========================================================
-
+    /**
+     * ==================================================
+     * FORMATADORES DE ATUALIZAÇÃO CADASTRAL (UPDATE)
+     * ==================================================
+     */
     public static String formatarAtualizacaoCategoria(
             CategoriaSnapshot antes,
             CategoriaSnapshot depois,
@@ -141,6 +153,7 @@ public final class CatalogoAuditHelper {
         appendDiff(diff, "nome", antes.nome(), depois.nome());
         appendDiff(diff, "descricao", antes.descricao(), depois.descricao());
         appendDiff(diff, "ordemExibicao", antes.ordemExibicao(), depois.ordemExibicao());
+
         if (antes.ativo() != depois.ativo()) {
             appendDiff(diff, "ativo", formatarStatus(antes.ativo()), formatarStatus(depois.ativo()));
         }
@@ -174,16 +187,18 @@ public final class CatalogoAuditHelper {
         appendDiff(diff, "nome", antes.nome(), depois.nome());
         appendDiff(diff, "descricao", antes.descricao(), depois.descricao());
         appendDiff(diff, "ordemExibicao", antes.ordemExibicao(), depois.ordemExibicao());
+
         if (antes.ativo() != depois.ativo()) {
             appendDiff(diff, "ativo", formatarStatus(antes.ativo()), formatarStatus(depois.ativo()));
         }
         return finalizarDiff("ATUALIZAÇÃO", diff);
     }
 
-    // =========================================================
-    // FORMATADORES DE ALTERAÇÃO DE STATUS (UPDATE)
-    // =========================================================
-
+    /**
+     * ==============================================
+     * FORMATADORES DE ALTERAÇÃO DE STATUS (UPDATE)
+     * ==============================================
+     */
     public static String formatarStatusCategoria(
             String nomeCategoria,
             boolean statusAnterior,
@@ -246,10 +261,11 @@ public final class CatalogoAuditHelper {
         );
     }
 
-    // =========================================================
-    // AUXILIARES INTERNOS
-    // =========================================================
-
+    /**
+     * =============================
+     * MÉTODOS AUXILIARES INTERNOS
+     * =============================
+     */
     private static String formatarSufixoCascataCategoria(boolean novoStatus, CascataResumo cascata) {
         String acao = novoStatus ? "restaurado(s)" : "inativado(s)";
         return String.format(
@@ -260,36 +276,5 @@ public final class CatalogoAuditHelper {
                 cascata.tiposAfetados().isEmpty() ? "Nenhum" : String.join(", ", cascata.tiposAfetados()),
                 acao
         );
-    }
-
-    private static void appendDiff(StringBuilder sb, String campo, Object oldVal, Object newVal) {
-        if (!Objects.equals(oldVal, newVal)) {
-            sb.append("[")
-                    .append(campo)
-                    .append(": de '").append(formatarTexto(oldVal))
-                    .append("' para '").append(formatarTexto(newVal))
-                    .append("'] ");
-        }
-    }
-
-    private static String finalizarDiff(String prefixo, StringBuilder diff) {
-        String resultado = diff.toString().trim();
-        return resultado.isEmpty()
-                ? prefixo + ": Nenhuma alteração detectada nos dados."
-                : prefixo + ": " + resultado;
-    }
-
-    private static String formatarTexto(Object valor) {
-        if (valor == null) return "Vazio";
-        String texto = valor.toString().trim();
-        return texto.isEmpty() ? "Vazio" : texto;
-    }
-
-    private static String formatarStatus(boolean ativo) {
-        return ativo ? "Ativo" : "Inativo";
-    }
-
-    private static String formatarBooleano(boolean valor) {
-        return valor ? "Sim" : "Não";
     }
 }

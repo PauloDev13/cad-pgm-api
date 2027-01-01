@@ -3,8 +3,10 @@ package br.gov.rn.natal.cadpgmapi.inventario.audit;
 import br.gov.rn.natal.cadpgmapi.inventario.domain.entity.DescricaoCaracteristica;
 import br.gov.rn.natal.cadpgmapi.inventario.domain.entity.Inventario;
 import br.gov.rn.natal.cadpgmapi.inventario.domain.entity.TipoMovel;
-
-import java.util.Objects;
+import static br.gov.rn.natal.cadpgmapi.audit.utils.AuditDiffFormatter.appendDiff;
+import static br.gov.rn.natal.cadpgmapi.audit.utils.AuditDiffFormatter.finalizarDiff;
+import static br.gov.rn.natal.cadpgmapi.audit.utils.AuditDiffFormatter.formatarBooleano;
+import static br.gov.rn.natal.cadpgmapi.audit.utils.AuditDiffFormatter.formatarTexto;
 
 /**
  * Utilitário para padronização dos textos de auditoria (Cadastro e Diff de Atualização)
@@ -12,15 +14,16 @@ import java.util.Objects;
  * adotado pelo restante do sistema.
  */
 public final class InventarioAuditHelper {
-
+    // Construtor
     private InventarioAuditHelper() {
         throw new IllegalStateException("Classe utilitária não deve ser instanciada.");
     }
 
-    // =========================================================
-    // SNAPSHOTS IMUTÁVEIS (Capturados antes dos setters no Update)
-    // =========================================================
-
+    /**
+     * ============================================================
+     * SNAPSHOTS IMUTÁVEIS (Capturados antes dos setters no Update)
+     * ============================================================
+     */
     public record TipoMovelSnapshot(String nome, String descricao, boolean ativo) {
         public static TipoMovelSnapshot from(TipoMovel entity) {
             return new TipoMovelSnapshot(
@@ -67,10 +70,11 @@ public final class InventarioAuditHelper {
         }
     }
 
-    // =========================================================
-    // FORMATADORES DE INCLUSÃO (INSERT)
-    // =========================================================
-
+    /**
+     * =========================================================
+     * FORMATADORES DE INCLUSÃO (INSERT)
+     * =========================================================
+     */
     public static String formatarInclusaoTipoMovel(TipoMovel entity) {
         return String.format(
                 "INCLUSÃO: Tipo de Móvel '%s' cadastrado (ID: %d). Descrição: %s. Ativo: %s.",
@@ -106,10 +110,11 @@ public final class InventarioAuditHelper {
         );
     }
 
-    // =========================================================
-    // FORMATADORES DE ATUALIZAÇÃO (UPDATE - DIFF)
-    // =========================================================
-
+    /**
+     * ===============================================
+     * FORMATADORES DE ATUALIZAÇÃO (UPDATE - DIFF)
+     * ================================================
+     */
     public static String formatarAtualizacaoTipoMovel(TipoMovelSnapshot antes, TipoMovelSnapshot depois) {
         StringBuilder diff = new StringBuilder();
         appendDiff(diff, "nome", antes.nome(), depois.nome());
@@ -140,34 +145,4 @@ public final class InventarioAuditHelper {
         return finalizarDiff(diff);
     }
 
-    // =========================================================
-    // AUXILIARES INTERNOS
-    // =========================================================
-
-    private static void appendDiff(StringBuilder sb, String campo, Object oldVal, Object newVal) {
-        if (!Objects.equals(oldVal, newVal)) {
-            sb.append("[")
-                    .append(campo)
-                    .append(": de '").append(formatarTexto(oldVal))
-                    .append("' para '").append(formatarTexto(newVal))
-                    .append("'] ");
-        }
-    }
-
-    private static String finalizarDiff(StringBuilder diff) {
-        String resultado = diff.toString().trim();
-        return resultado.isEmpty()
-                ? "ATUALIZAÇÃO: Nenhuma alteração detectada nos dados."
-                : "ATUALIZAÇÃO: " + resultado;
-    }
-
-    private static String formatarTexto(Object valor) {
-        if (valor == null) return "Vazio";
-        String texto = valor.toString().trim();
-        return texto.isEmpty() ? "Vazio" : texto;
-    }
-
-    private static String formatarBooleano(boolean ativo) {
-        return ativo ? "Sim" : "Não";
-    }
 }

@@ -5,7 +5,7 @@ import br.gov.rn.natal.cadpgmapi.inventario.dto.request.InventarioRequestDTO;
 import br.gov.rn.natal.cadpgmapi.inventario.dto.response.EstadoConservacaoResponseDTO;
 import br.gov.rn.natal.cadpgmapi.inventario.dto.response.InventarioResponseDTO;
 import br.gov.rn.natal.cadpgmapi.inventario.service.InventarioService;
-import br.gov.rn.natal.cadpgmapi.load_pdf.services.DocumentoStorageService;
+import br.gov.rn.natal.cadpgmapi.load_pdf.services.MediaStreamingService;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.enums.AndarCodigo;
 import br.gov.rn.natal.cadpgmapi.security.SecurityRoles;
 import io.swagger.v3.oas.annotations.Operation;
@@ -18,18 +18,14 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
-import org.springframework.http.CacheControl;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.*;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
+
 
 @RestController
 @RequestMapping("/api/v1/inventario/itens")
@@ -38,7 +34,8 @@ import java.util.concurrent.TimeUnit;
 public class InventarioController {
 
     private final InventarioService service;
-    private final DocumentoStorageService storageService;
+    private final MediaStreamingService mediaStreamingService;
+//    private final DocumentoStorageService storageService;
 
     @GetMapping
     @PreAuthorize("isAuthenticated()")
@@ -119,25 +116,19 @@ public class InventarioController {
     @GetMapping("/{id}/foto")
     @PreAuthorize(SecurityRoles.HAS_ADMIN_OR_DAGLC_OR_ALMOXARIFADO)
     @Operation(summary = "Recupera o stream binário da foto do bem no MinIO")
-    public ResponseEntity<InputStreamResource> obterFoto(@PathVariable Integer id) throws IOException {
+    public ResponseEntity<InputStreamResource> obterFoto(
+            @PathVariable Integer id,
+            @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch
+    ) throws IOException {
         String fotoPath = service.obterFotoPath(id);
-        if (fotoPath == null || fotoPath.isBlank()) {
-            return ResponseEntity.notFound().build();
-        }
 
-        InputStream stream = storageService.getDownloadStream(fotoPath);
-        MediaType mediaType = fotoPath.toLowerCase().endsWith(".png") ? MediaType.IMAGE_PNG : MediaType.IMAGE_JPEG;
-
-        return ResponseEntity.ok()
-                .cacheControl(CacheControl.maxAge(7, TimeUnit.DAYS).cachePublic())
-                .contentType(mediaType)
-                .body(new InputStreamResource(stream));
+        return mediaStreamingService.streamImage(fotoPath, ifNoneMatch);
     }
 
     @DeleteMapping("/{id}/foto")
     @PreAuthorize(SecurityRoles.HAS_ADMIN_OR_DAGLC_OR_ALMOXARIFADO)
     @Operation(summary = "Remove a foto do bem no MinIO")
-    public ResponseEntity<Void> removerFoto(@PathVariable Integer id) throws IOException {
+    public ResponseEntity<Void> removerFoto(@PathVariable Integer id) {
         service.removerFoto(id);
         return ResponseEntity.noContent().build();
     }

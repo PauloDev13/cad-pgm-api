@@ -6,6 +6,7 @@ import br.gov.rn.natal.cadpgmapi.security.AuthenticatedUserPrincipal;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -23,7 +24,7 @@ public class NotificationController {
 
     // O MediaType.TEXT_EVENT_STREAM_VALUE é a chave que diz ao navegador para não fechar a conexão!
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter stream(Authentication authentication) {
+    public SseEmitter stream(@AuthenticationPrincipal Authentication authentication) {
         AuthenticatedUserPrincipal principal = extrairPrincipal(authentication);
         return sseService.subscribe(principal.id(), principal.userName());
     }

@@ -1,8 +1,9 @@
 package br.gov.rn.natal.cadpgmapi.manutencao.audit;
 
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.Sala;
-
-import java.util.Objects;
+import static br.gov.rn.natal.cadpgmapi.audit.utils.AuditDiffFormatter.appendDiff;
+import static br.gov.rn.natal.cadpgmapi.audit.utils.AuditDiffFormatter.formatarStatus;
+import static br.gov.rn.natal.cadpgmapi.audit.utils.AuditDiffFormatter.formatarTexto;
 
 /**
  * Utilitário para capturar snapshots e formatar mensagens padronizadas de auditoria
@@ -80,25 +81,5 @@ public final class SalaAuditHelper {
                 sala.getId(),
                 sala.getAndar().getRotulo()
         );
-    }
-
-    private static void appendDiff(StringBuilder sb, String campo, Object oldVal, Object newVal) {
-        if (!Objects.equals(oldVal, newVal)) {
-            sb.append("[")
-                    .append(campo)
-                    .append(": de '").append(formatarTexto(oldVal))
-                    .append("' para '").append(formatarTexto(newVal))
-                    .append("'] ");
-        }
-    }
-
-    private static String formatarTexto(Object valor) {
-        if (valor == null) return "Vazio";
-        String texto = valor.toString().trim();
-        return texto.isEmpty() ? "Vazio" : texto;
-    }
-
-    private static String formatarStatus(boolean ativo) {
-        return ativo ? "Ativo" : "Inativo";
     }
 }

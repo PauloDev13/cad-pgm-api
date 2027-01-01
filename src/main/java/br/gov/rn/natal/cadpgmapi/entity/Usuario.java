@@ -1,5 +1,6 @@
 package br.gov.rn.natal.cadpgmapi.entity;
 
+import br.gov.rn.natal.cadpgmapi.security.SecurityRoles;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -104,8 +105,9 @@ public class Usuario implements UserDetails {
         this.email = email;
     }
 
+    // Reusa SecurityRoles.SYSTEM_ADMIN_USERNAME
     public boolean isSystemAdmin() {
-        return "pgmnet".equalsIgnoreCase(this.userName);
+        return SecurityRoles.SYSTEM_ADMIN_USERNAME.equalsIgnoreCase(this.userName);
     }
 
 
