@@ -20,6 +20,9 @@ public interface InventarioRepository extends JpaRepository<Inventario, Integer>
     Optional<Inventario> findByNumeroTombo(String numeroTombo);
     boolean existsBySalaId(Integer salaId);
 
+    @Query("SELECT i.fotoPath FROM Inventario i WHERE i.id = :id")
+    Optional<String> findFotoPathById(@Param("id") Integer id);
+
     @Query("""
         SELECT i FROM Inventario i
         JOIN FETCH i.tipoMovel tm

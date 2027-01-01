@@ -286,7 +286,7 @@ public class UsuarioService extends BaseGenericService<Usuario, UsuarioRequestDT
         }
 
         if (usuarioRepository.existsByUserName(dto.userName().trim())) {
-            throw new BusinessException("Este login (<strong>" + dto.userName() + "</strong>) já está em uso.");
+            throw new BusinessException("Este login (" + dto.userName() + ") já está em uso.");
         }
     }
 

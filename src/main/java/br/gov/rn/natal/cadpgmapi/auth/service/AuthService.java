@@ -67,15 +67,15 @@ public class AuthService {
         } catch (BadCredentialsException e) {
             // Registra as tentativas de login que falharam
             registerLoginFailure(dto.userName(), "Falha de Autenticação: Senha ou usuário inválidos.");
-            throw new UnauthorizedException("<strong>Usuário</strong> ou <strong>Senha</strong> inválidos");
+            throw new UnauthorizedException("Usuário ou Senha inválidos");
             // Exceção para usuário inativo
         } catch (DisabledException e) {
             registerLoginFailure(dto.userName(), "Tentativa de acesso em conta INATIVA.");
-            throw new ForbiddenException("Conta <strong>INATIVA</strong>. Procure o Administrador");
+            throw new ForbiddenException("Conta INATIVA. Procure o Administrador");
         // Exceção para usuário bloqueado
         }catch (LockedException e) {
             registerLoginFailure(dto.userName(), "Tentativa de acesso em conta BLOQUEADA.");
-            throw new ForbiddenException("Conta <strong>BLOQUEADA</strong>. Procure o Administrador");
+            throw new ForbiddenException("Conta BLOQUEADA. Procure o Administrador");
             // Qualquer outra exceção
         } catch (AuthenticationException e) {
             registerLoginFailure(dto.userName(), "Falha desconhecida de autenticação: " + e.getMessage());

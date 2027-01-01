@@ -10,6 +10,9 @@ import br.gov.rn.natal.cadpgmapi.service.FeriadoService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -37,6 +40,51 @@ public class FeriadoController extends BaseNameController<Feriado, FeriadoReques
     @Override
     protected String getDefaultSortProperty() {
         return "data";
+    }
+
+    // Overrides explícitos dos endpoints herdados de BaseController/BaseNameController para aplicar HAS_ADMIN_OR_RH no Spring Security 7
+    @Override
+    @PostMapping
+    @PreAuthorize(SecurityRoles.HAS_ADMIN_OR_RH)
+    public ResponseEntity<FeriadoResponseDTO> create(@Valid @RequestBody FeriadoRequestDTO dto) {
+        return super.create(dto);
+    }
+
+    @Override
+    @GetMapping
+    @PreAuthorize(SecurityRoles.HAS_ADMIN_OR_RH)
+    public Page<FeriadoResponseDTO> findAll(@ParameterObject Pageable rawPageable) {
+        return super.findAll(rawPageable);
+    }
+
+    @Override
+    @GetMapping("/searchFilter")
+    @PreAuthorize(SecurityRoles.HAS_ADMIN_OR_RH)
+    public Page<FeriadoResponseDTO> findByNome(
+            @RequestParam(required = false) String nome,
+            @ParameterObject Pageable pageable) {
+        return super.findByNome(nome, pageable);
+    }
+
+    @Override
+    @GetMapping("/{id}")
+    @PreAuthorize(SecurityRoles.HAS_ADMIN_OR_RH)
+    public FeriadoResponseDTO findById(@PathVariable Integer id) {
+        return super.findById(id);
+    }
+
+    @Override
+    @PutMapping("/{id}")
+    @PreAuthorize(SecurityRoles.HAS_ADMIN_OR_RH)
+    public FeriadoResponseDTO update(@PathVariable Integer id, @Valid @RequestBody FeriadoRequestDTO dto) {
+        return super.update(id, dto);
+    }
+
+    @Override
+    @DeleteMapping("/{id}")
+    @PreAuthorize(SecurityRoles.HAS_ADMIN_OR_RH)
+    public ResponseEntity<Void> delete(@PathVariable Integer id) {
+        return super.delete(id);
     }
 
     // Leitura pública de feriados ativos/select liberada para qualquer usuário autenticado (sem PII)

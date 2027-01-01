@@ -86,7 +86,7 @@ public class ChamadoManutencaoService {
             if (dto.localDescricao() == null || dto.localDescricao().trim().isBlank()) {
                 throw new BusinessException("""
                         A descrição do local é obrigatória
-                        quando a opção <strong>(Outro)</strong> for selecionada.
+                        quando a opção (Outro) for selecionada.
                         """);
             }
         }
@@ -303,7 +303,7 @@ public class ChamadoManutencaoService {
 
             if (chamado.getSubcategoria().isRequerTombamento() && tomboLimpo.isBlank()) {
                 throw new BusinessException("""
-                        Para a subcategoria <strong>(%s)</strong>, é obrigatório 
+                        Para a subcategoria (%s), é obrigatório 
                         informar número do tombo/patrimônio do móvel."
                         """.formatted(chamado.getSubcategoria().getNome()).strip()
 
@@ -410,7 +410,7 @@ public class ChamadoManutencaoService {
         if (!isAlmoxarifado) {
             throw new BusinessException("""
                     O usuário selecionado não possui o perfil
-                    <strong>(Almoxarifado)</strong> para receber atribuição.
+                    (Almoxarifado) para receber atribuição.
                     """);
         }
 
@@ -529,7 +529,7 @@ public class ChamadoManutencaoService {
         if (!chamado.getEstado().podeTransicionarPara(EstadoChamado.EM_ATENDIMENTO)) {
             throw new BusinessException("""
                     Transição não permitida:
-                    O chamado está <strong>(%s)</strong> e não pode ser iniciado.
+                    O chamado está (%s) e não pode ser iniciado.
                     """.formatted(chamado.getEstado().getRotulo()).strip());
         }
 
@@ -543,7 +543,7 @@ public class ChamadoManutencaoService {
         ) {
             throw new BusinessException("""
                     Informe quem será o executor da demanda 
-                    quando a opção selecionada for <strong>(Outros)</strong>.
+                    quando a opção selecionada for (Outros).
                     """);
         }
 
@@ -704,7 +704,7 @@ public class ChamadoManutencaoService {
 
             if (!isTramitador) {
                 throw new ForbiddenException("""
-                        Apenas usuários com o perfil <strong>(tramitador)</strong> têm 
+                        Apenas usuários com o perfil (tramitador) têm 
                         permissão para cancelar chamados em andamento.
                         """);
             }
@@ -806,9 +806,9 @@ public class ChamadoManutencaoService {
         if (chamado.isResponsavelAtual(usuarioLogadoId)
                 && Objects.equals(usuarioLogadoId, novoResponsavelId)) {
             throw new BusinessException("""
-                    <strong>Operação não permitida:</strong>
+                    Operação não permitida:
                     Você já é o responsável pelo atual chamado
-                    <strong>(%s)</strong>
+                    (%s)
                     e não pode redistribuí-lo para si mesmo.
                     Selecione outro usuário.
                     """.formatted(chamado.getProtocolo()).strip()
@@ -818,9 +818,9 @@ public class ChamadoManutencaoService {
         // Item 3: terceiro operador tentando manter o mesmo responsável já vinculado
         if (chamado.isResponsavelAtual(novoResponsavelId)) {
             throw new BusinessException("""
-                    <strong>Operação não permitida:</strong>
+                    Operação não permitida:
                     Você já é o responsável pelo atual chamado
-                    <strong>(%s)</strong>
+                    (%s)
                     e não pode redistribuí-lo para si mesmo.
                     Selecione outro usuário.
                     """.formatted(chamado.getProtocolo()).strip()

@@ -28,6 +28,7 @@ public class EmailService {
 
     public EmailService(
             JavaMailSender mailSender,
+            @Value("${spring.mail.username}")
             String remetentePadrao,
             CertificadoMailProperties certificadoMailProperties
     ) {

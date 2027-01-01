@@ -1,6 +1,7 @@
 package br.gov.rn.natal.cadpgmapi.security;
 
 import br.gov.rn.natal.cadpgmapi.audit.controllers.AuditController;
+import br.gov.rn.natal.cadpgmapi.load_pdf.services.MediaStreamingService;
 import br.gov.rn.natal.cadpgmapi.audit.services.AuditService;
 import br.gov.rn.natal.cadpgmapi.config.SecurityConfig;
 import br.gov.rn.natal.cadpgmapi.config.properties.AppFrontendProperties;
@@ -14,7 +15,6 @@ import br.gov.rn.natal.cadpgmapi.exception.UnauthorizedException;
 import br.gov.rn.natal.cadpgmapi.inventario.controller.TipoMovelController;
 import br.gov.rn.natal.cadpgmapi.inventario.dto.response.TipoMovelResponseDTO;
 import br.gov.rn.natal.cadpgmapi.inventario.service.TipoMovelService;
-import br.gov.rn.natal.cadpgmapi.load_pdf.services.DocumentoStorageService;
 import br.gov.rn.natal.cadpgmapi.service.CargoService;
 import br.gov.rn.natal.cadpgmapi.service.ServidorService;
 import br.gov.rn.natal.cadpgmapi.service.UsuarioService;
@@ -41,8 +41,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
      Suíte base @WebMvcTest cobrindo RBAC (@PreAuthorize), SecurityFilter
@@ -88,7 +87,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         private ServidorService servidorService;
 
         @MockitoBean
-        private DocumentoStorageService documentoStorageService;
+        private MediaStreamingService mediaStreamingService;
 
         @MockitoBean
         private CargoService cargoService;
@@ -101,7 +100,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         void anonimoDeveReceber401() throws Exception {
             mockMvc.perform(get("/api/v1/usuarios/servidores-disponiveis"))
                     .andExpect(status().isUnauthorized())
-                    .andExpect(jsonPath("$.status").value(401));
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.status").value(401))
+                    .andExpect(jsonPath("$.detail").isNotEmpty());
         }
 
         @Test
@@ -110,14 +111,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         void naoAdminNaoPodeResetarSenhaAdmin() throws Exception {
             mockMvc.perform(post("/api/v1/usuarios/1/reset-password"))
                     .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.status").value(403));
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.status").value(403))
+                    .andExpect(jsonPath("$.detail").isNotEmpty());
         }
 
         @Test
         @WithMockUser(username = "guest_user", authorities = { SecurityRoles.GUEST })
         @DisplayName("Perfil guest não pode acessar auditoria nem criar cargo")
         void guestBloqueadoEmAuditoriaECriacaoCargo() throws Exception {
-            mockMvc.perform(get("/api/v1/auditoria"))
+            mockMvc.perform(get("/api/v1/auditoria/searchAuditFilter"))
                     .andExpect(status().isForbidden());
 
             mockMvc.perform(post("/api/v1/cargos")
@@ -183,7 +186,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
             mockMvc.perform(get("/api/v1/cargos/select")
                             .header("Authorization", "Bearer jwt-force"))
                     .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.status").value(403));
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.status").value(403))
+                    .andExpect(jsonPath("$.detail").isNotEmpty());
         }
 
         @Test
@@ -198,6 +203,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
             mockMvc.perform(get("/api/v1/cargos/select")
                             .header("Authorization", "Bearer jwt-ghost"))
                     .andExpect(status().isUnauthorized())
-                    .andExpect(jsonPath("$.status").value(401));
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.status").value(401))
+                    .andExpect(jsonPath("$.detail").isNotEmpty());
         }
     }

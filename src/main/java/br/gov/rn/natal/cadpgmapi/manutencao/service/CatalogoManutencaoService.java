@@ -191,9 +191,8 @@ public class CatalogoManutencaoService {
 
             // Bloqueia a criação de uma 'Categoria' vinculada a um 'Grupo de demanda' Inativo
             if (!categoria.isAtivo()) {
-                throw new BusinessException("Não foi possível criar a Categoria '<strong>" + dto.nome().toUpperCase() +
-                        "</strong>'.\n Ative o Grupo '<strong>" + categoria.getNome().toUpperCase() +
-                        "</strong>' e tente novamente.");
+                throw new BusinessException("Não foi possível criar a Categoria '" + dto.nome().toUpperCase() +
+                        "'.\n Ative o Grupo '" + categoria.getNome().toUpperCase() + "' e tente novamente.");
             }
 
         if (subcategoriaRepository.existsByCategoriaIdAndNomeIgnoreCase(dto.categoriaId(), dto.nome().trim())) {
@@ -236,9 +235,8 @@ public class CatalogoManutencaoService {
 
         // Bloqueia a criação de uma 'Subcategoria' vinculada a uma 'Categoria' Inativa
         if (!subcategoria.isAtivo()) {
-            throw new BusinessException("Não foi possível criar a Subcategoria '<strong>" + dto.nome().toUpperCase() +
-                    "</strong>'.\n Ative a Categoria '<strong>" + subcategoria.getNome().toUpperCase() +
-                    "</strong>' e tente novamente.");
+            throw new BusinessException("Não foi possível criar a Subcategoria '" + dto.nome().toUpperCase() +
+                    "'.\n Ative a Categoria '" + subcategoria.getNome().toUpperCase() + "' e tente novamente.");
         }
 
         if (tipoServicoRepository.existsBySubcategoriaIdAndNomeIgnoreCase(
@@ -321,9 +319,9 @@ public class CatalogoManutencaoService {
 
         // Bloqueia a edição de uma 'Categoria' quando o Grupo pai está Inativo
         if (!sub.getCategoria().isAtivo()) {
-            throw new BusinessException("Não é possível atualizar a Categoria <strong>'"
-                    + sub.getNome().toUpperCase() + "'</strong> pois o Grupo <strong>'"
-                    + sub.getCategoria().getNome().toUpperCase() + "</strong>' ao qual ela pertence está desabilitado.");
+            throw new BusinessException("Não é possível atualizar a Categoria'"
+                    + sub.getNome().toUpperCase() + "'pois o Grupo'"
+                    + sub.getCategoria().getNome().toUpperCase() + "' ao qual ela pertence está desabilitado.");
         }
 
         CategoriaDemanda categoriaPai = sub.getCategoria();
@@ -383,9 +381,9 @@ public class CatalogoManutencaoService {
 
         // Bloqueia a edição de uma 'Subcategoria' quando a categoria pai está Inativa
         if (!tipo.getSubcategoria().isAtivo()) {
-            throw new BusinessException("Não é possível atualizar a Subcategoria <strong>'"
-                    + tipo.getNome().toUpperCase() + "'</strong> pois a Categoria <strong>'"
-                    + tipo.getSubcategoria().getNome().toUpperCase() + "'</strong> a qual ela pertence está desabilitada.");
+            throw new BusinessException("Não é possível atualizar a Subcategoria'"
+                    + tipo.getNome().toUpperCase() + "' pois a Categoria '"
+                    + tipo.getSubcategoria().getNome().toUpperCase() + "' a qual ela pertence está desabilitada.");
         }
 
         Subcategoria subcategoria = subcategoriaRepository.findById(dto.subcategoriaId())
@@ -468,9 +466,9 @@ public class CatalogoManutencaoService {
                 .orElseThrow(() -> new ResourceNotFoundException("Categoria não encontrada com o ID: " + id));
 
         if (ativo && !sub.getCategoria().isAtivo()) {
-            throw new BusinessException("Não é possível habilitar a Categoria <strong>'"
-                    + sub.getNome().toUpperCase() + "'</strong> pois o Grupo <strong>'"
-                    + sub.getCategoria().getNome().toUpperCase() + "</strong>' ao qual ela pertence está desabilitado.");
+            throw new BusinessException("Não é possível habilitar a Categoria '"
+                    + sub.getNome().toUpperCase() + "' pois o Grupo '"
+                    + sub.getCategoria().getNome().toUpperCase() + "' ao qual ela pertence está desabilitado.");
         }
 
         boolean statusAnterior = sub.isAtivo();
@@ -531,14 +529,14 @@ public class CatalogoManutencaoService {
 
         if (ativo) {
             if (!tipo.getSubcategoria().isAtivo()) {
-                throw new BusinessException("Não é possível habilitar a Subcategoria <strong>'"
-                        + tipo.getNome().toUpperCase() + "'</strong> pois a Categoria <strong>'"
-                        + tipo.getSubcategoria().getNome().toUpperCase() + "'</strong> a qual ela pertence está desabilitada.");
+                throw new BusinessException("Não é possível habilitar a Subcategoria '"
+                        + tipo.getNome().toUpperCase() + "' pois a Categoria '"
+                        + tipo.getSubcategoria().getNome().toUpperCase() + "' a qual ela pertence está desabilitada.");
             }
             if (!tipo.getCategoria().isAtivo()) {
-                throw new BusinessException("Não é possível habilitar a Subcategoria <strong>'"
-                        + tipo.getNome().toUpperCase() + "'</strong> pois a Categoria <strong>'"
-                        + tipo.getSubcategoria().getNome().toUpperCase() + "'</strong> a qual ela pertence está desabilitada.");
+                throw new BusinessException("Não é possível habilitar a Subcategoria '"
+                        + tipo.getNome().toUpperCase() + "' pois a Categoria '"
+                        + tipo.getSubcategoria().getNome().toUpperCase() + "' a qual ela pertence está desabilitada.");
             }
         }
 

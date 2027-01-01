@@ -1,7 +1,6 @@
 package br.gov.rn.natal.cadpgmapi.manutencao.service;
 
 import br.gov.rn.natal.cadpgmapi.config.CacheNames;
-import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.ChamadoManutencao;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.enums.EstadoChamado;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.DashboardManutencaoResponseDTO;
 import br.gov.rn.natal.cadpgmapi.manutencao.dto.response.ItemAgrupadoDTO;
@@ -12,7 +11,6 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -27,7 +25,7 @@ public class DashboardManutencaoService {
 
     @Transactional(readOnly = true)
     @Cacheable(
-            value = CacheNames.MANUTENCAO_DASHBOARD,
+            value = CacheNames.MANUTENCAO_DASHBOARD, unless = "#result == null",
             key = "{'dashboard', #inicioFiltro != null ? " +
                     "#inicioFiltro.toString() : " +
                     "T(java.time.LocalDate).now(T(java.time.ZoneId).of('America/Sao_Paulo')).minusMonths(1).toString(), " +

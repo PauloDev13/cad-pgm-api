@@ -22,7 +22,7 @@ public class DashboardService {
     @Transactional(readOnly = true)
     // Ativa o cache! Se 50 pessoas abrirem o dashboard no mesmo minuto,
     // o banco de dados só será consultado 1 vez. As outras 49 virão da memória RAM!
-    @Cacheable(value = CacheNames.DASHBOARD_RESUMO)
+    @Cacheable(value = CacheNames.DASHBOARD_RESUMO, unless = "#result == null")
     public DashboardSummaryDTO obterResumoGeral() {
 
         // Dispara as 3 consultas otimizadas

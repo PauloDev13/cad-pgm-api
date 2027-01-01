@@ -51,6 +51,13 @@ public class FeriadoService extends BaseNameGenericService<Feriado, FeriadoReque
         return mapper.toDtoList(feriados);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.FERIADOS, key = "'select-all'")
+    public List<FeriadoResponseDTO> findAllSelect() {
+        return List.copyOf(super.findAllSelect());
+    }
+
     /**==================================================
      * ATUALIZAÇÃO ATÔMICA DO CHECKBOX (STATUS ATIVO)
      * ==================================================

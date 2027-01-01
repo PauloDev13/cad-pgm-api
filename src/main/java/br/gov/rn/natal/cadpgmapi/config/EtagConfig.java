@@ -11,10 +11,11 @@ public class EtagConfig {
     @Bean
     public ShallowEtagHeaderFilter shallowEtagHeaderFilter() {
         return new ShallowEtagHeaderFilter() {
+            // Aplica ShallowEtag APENAS em GETs de catálogos/enums elegíveis.
+            // Elimina buffering na heap e cálculo de MD5 desperdiçado em rotas no-store (PII/paginados), fotos e SSE.
             @Override
             protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
-                String path = request.getRequestURI();
-                return path != null && path.startsWith("/api/notifications/stream");
+                return !HttpCachePolicy.shouldApplyShallowEtag(request);
             }
         };
     }

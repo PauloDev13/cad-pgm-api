@@ -121,4 +121,11 @@ public class SseNotificationService {
     public void notifyServidoresChanged(String loggedUser) {
         broadcast("servidores-changed", loggedUser);
     }
+
+    // Evento SSE granular para invalidação cirúrgica de caches de domínio/catálogo no Angular
+    public void notifyDominioChanged(String dominio) {
+        if (dominio != null && !dominio.isBlank()) {
+            broadcast("dominio-changed", dominio);
+        }
+    }
 }

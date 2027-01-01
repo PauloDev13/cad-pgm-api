@@ -2,74 +2,77 @@ package br.gov.rn.natal.cadpgmapi.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
+import java.net.URI;
 import java.time.Instant;
 import java.util.*;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    private static final String PROBLEM_BASE_URI = "https://api.pgm.natal.rn.gov.br/errors/";
     private static final Set<String> REQUIRED_CONSTRAINT_CODES = Set.of("NotBlank", "NotNull", "NotEmpty");
 
+    private final String maxFileSizeConfigured;
+
+    public GlobalExceptionHandler(
+            @Value("${spring.servlet.multipart.max-file-size:1536KB}") String maxFileSizeConfigured
+    ) {
+        this.maxFileSizeConfigured = maxFileSizeConfigured;
+    }
+
     @ExceptionHandler(ResourceNotFoundException.class)
-    public ResponseEntity<StandardError> handleResourceNotFound(
+    public ResponseEntity<ProblemDetail> handleResourceNotFound(
             ResourceNotFoundException ex, HttpServletRequest request
     ) {
-        StandardError error = new StandardError(
-                Instant.now(),
-                HttpStatus.NOT_FOUND.value(),
-                "Não encontrado",
-                ex.getMessage(),
-                request.getRequestURI()
-        );
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
+        return buildProblem(HttpStatus.NOT_FOUND, "not-found", "Recurso não encontrado", ex.getMessage(), request);
     }
 
     @ExceptionHandler(BusinessException.class)
-    public ResponseEntity<StandardError> handleBusinessException(
+    public ResponseEntity<ProblemDetail> handleBusinessException(
             BusinessException ex, HttpServletRequest request
     ) {
-        StandardError error = new StandardError(
-                Instant.now(),
-                HttpStatus.CONFLICT.value(),
-                "Violação da regras de negócio",
-                ex.getMessage(),
-                request.getRequestURI()
-        );
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
+        HttpStatus status = ex.getStatus();
+        return buildProblem(status, "business-rule-violation", "Violação de regra de negócio", ex.getMessage(), request);
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<StandardError> handleDataIntegrityViolation(
+    public ResponseEntity<ProblemDetail> handleDataIntegrityViolation(
             DataIntegrityViolationException ex, HttpServletRequest request
     ) {
-        StandardError error = new StandardError(
-                Instant.now(),
-                HttpStatus.CONFLICT.value(),
+        return buildProblem(
+                HttpStatus.CONFLICT,
+                "data-integrity-violation",
                 "Violação de integridade referencial",
-                "Não foi possível concluir a operação pois o registro possui vínculos ativos ou viola " +
-                        "uma restrição de unicidade.",
-                request.getRequestURI()
+                "Não foi possível concluir a operação pois o registro possui vínculos ativos ou viola uma restrição de unicidade.",
+                request
         );
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<StandardError> handleValidationExceptions(
+    public ResponseEntity<ProblemDetail> handleValidationExceptions(
             MethodArgumentNotValidException ex, HttpServletRequest request
     ) {
-        // Agrupa por campo preservando ordem; se um mesmo campo violar obrigatoriedade (@NotBlank/@NotNull/@NotEmpty)
-        // e formato/tamanho (@Size/@Pattern/@Email) ao mesmo tempo, prioriza a mensagem de obrigatoriedade.
+        // Prioriza violações de obrigatoriedade (@NotBlank/@NotNull/@NotEmpty) quando um campo falha múltiplas regras
         Map<String, FieldError> prioritizedFieldErrors = new LinkedHashMap<>();
-
         for (FieldError fieldError : ex.getBindingResult().getFieldErrors()) {
             prioritizedFieldErrors.merge(fieldError.getField(), fieldError, (existing, candidate) -> {
                 boolean existingIsRequired = isRequiredConstraint(existing.getCode());
@@ -78,113 +81,168 @@ public class GlobalExceptionHandler {
             });
         }
 
-        List<String> messages = new ArrayList<>();
-        prioritizedFieldErrors.values().stream()
-                .map(DefaultMessageSourceResolvable::getDefaultMessage)
-                .filter(Objects::nonNull)
-                .map(String::trim)
-                .filter(msg -> !msg.isEmpty())
-                .distinct()
-                .forEach(messages::add);
+        Map<String, String> fieldErrors = new LinkedHashMap<>();
+        prioritizedFieldErrors.forEach((field, fe) -> {
+            String msg = fe.getDefaultMessage();
+            if (msg != null && !msg.isBlank()) {
+                fieldErrors.put(field, msg.trim());
+            }
+        });
 
+        List<String> summaryMessages = new ArrayList<>(fieldErrors.values().stream().distinct().toList());
         ex.getBindingResult().getGlobalErrors().stream()
                 .map(DefaultMessageSourceResolvable::getDefaultMessage)
                 .filter(Objects::nonNull)
                 .map(String::trim)
                 .filter(msg -> !msg.isEmpty())
-                .filter(msg -> !messages.contains(msg))
-                .forEach(messages::add);
+                .filter(msg -> !summaryMessages.contains(msg))
+                .forEach(summaryMessages::add);
 
-        if (messages.isEmpty()) {
-            messages.add("Erro de validação nos dados informados.");
+        String detail = summaryMessages.isEmpty()
+                ? "Dados de entrada inválidos."
+                : String.join("; ", summaryMessages);
+
+        ProblemDetail pd = createBaseProblem(
+                HttpStatus.BAD_REQUEST, "validation-error", "Erro de validação", detail, request);
+        if (!fieldErrors.isEmpty()) {
+            pd.setProperty("errors", fieldErrors);
+        }
+        return toResponse(HttpStatus.BAD_REQUEST, pd);
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ProblemDetail> handleConstraintViolation(
+            ConstraintViolationException ex, HttpServletRequest request
+    ) {
+        Map<String, String> violations = new LinkedHashMap<>();
+        for (ConstraintViolation<?> violation : ex.getConstraintViolations()) {
+            String path = violation.getPropertyPath() != null ? violation.getPropertyPath().toString() : "parametro";
+            String msg = violation.getMessage() != null ? violation.getMessage().trim() : "Valor inválido.";
+            if (!msg.isEmpty()) {
+                violations.putIfAbsent(path, msg);
+            }
         }
 
-        String summaryMessage = String.join("; ", messages);
-        List<String> multipleErrors = messages.size() > 1 ? List.copyOf(messages) : null;
+        String detail = violations.isEmpty()
+                ? "Erro de validação nos parâmetros informados."
+                : String.join("; ", violations.values().stream().distinct().toList());
 
-        StandardError error = new StandardError(
-                Instant.now(),
-                HttpStatus.BAD_REQUEST.value(),
-                "Erro de validação",
-                summaryMessage,
-                request.getRequestURI(),
-                multipleErrors
+        ProblemDetail pd = createBaseProblem(
+                HttpStatus.BAD_REQUEST, "constraint-violation", "Erro de validação", detail, request);
+        if (!violations.isEmpty()) {
+            pd.setProperty("errors", violations);
+        }
+        return toResponse(HttpStatus.BAD_REQUEST, pd);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ProblemDetail> handleNotReadable(
+            HttpMessageNotReadableException ex, HttpServletRequest request
+    ) {
+        return buildProblem(
+                HttpStatus.BAD_REQUEST,
+                "malformed-request",
+                "Requisição malformada",
+                "O corpo da requisição contém JSON inválido ou valores incompatíveis com os campos esperados.",
+                request
         );
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ProblemDetail> handleTypeMismatch(
+            MethodArgumentTypeMismatchException ex, HttpServletRequest request
+    ) {
+        String paramName = ex.getName();
+        return buildProblem(
+                HttpStatus.BAD_REQUEST,
+                "invalid-parameter",
+                "Parâmetro inválido",
+                "O parâmetro '" + paramName + "' recebeu um valor inválido.",
+                request
+        );
     }
 
     @ExceptionHandler(UnauthorizedException.class)
-    public ResponseEntity<StandardError> handleUnauthorized(
+    public ResponseEntity<ProblemDetail> handleUnauthorized(
             UnauthorizedException ex, HttpServletRequest request
     ) {
-        StandardError error = new StandardError(
-                Instant.now(),
-                HttpStatus.UNAUTHORIZED.value(),
-                "Falha de Autenticação", // Título padronizado para o erro 401
-                ex.getMessage(), // Aqui entra a sua mensagem
-                request.getRequestURI()
-        );
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(error);
+        return buildProblem(HttpStatus.UNAUTHORIZED, "unauthorized", "Falha de autenticação", ex.getMessage(), request);
     }
 
     @ExceptionHandler(ForbiddenException.class)
-    public ResponseEntity<StandardError> handleForbidden(
+    public ResponseEntity<ProblemDetail> handleForbidden(
             ForbiddenException ex, HttpServletRequest request
     ) {
-        StandardError error = new StandardError(
-                Instant.now(),
-                HttpStatus.FORBIDDEN.value(),
-                "Acesso Negado", // Título padronizado para o erro 403
-                ex.getMessage(), // Aqui entra a mensagem: "Usuário inativo..."
-                request.getRequestURI()
-        );
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(error);
+        return buildProblem(HttpStatus.FORBIDDEN, "forbidden", "Acesso negado", ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> handleAccessDenied(
+            AccessDeniedException ex, HttpServletRequest request
+    ) {
+        String rawMsg = ex.getMessage();
+        String detail = (rawMsg != null && !rawMsg.isBlank() && !"Access Denied".equalsIgnoreCase(rawMsg.trim()))
+                ? rawMsg
+                : "Você não tem permissão para realizar esta operação.";
+        return buildProblem(HttpStatus.FORBIDDEN, "access-denied", "Acesso negado", detail, request);
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
-    public ResponseEntity<Object> handleMaxSizeException(
-            MaxUploadSizeExceededException ex, HttpServletRequest request) {
-        StandardError error = new StandardError(
-                Instant.now(),
-                HttpStatus.CONTENT_TOO_LARGE.value(), // 413
-                "Tamanho de Arquivo Excedido", // Título coerente com o erro
-                "O arquivo enviado excede o limite máximo permitido de 1.5 MB.", // Mensagem amigável para o usuário
-                request.getRequestURI()
+    public ResponseEntity<ProblemDetail> handleMaxSizeException(
+            MaxUploadSizeExceededException ex, HttpServletRequest request
+    ) {
+        return buildProblem(
+                HttpStatus.CONTENT_TOO_LARGE,
+                "payload-too-large",
+                "Tamanho de arquivo excedido",
+                "O arquivo enviado excede o limite máximo permitido (" + maxFileSizeConfigured + ").",
+                request
         );
-        // Aqui você retorna o JSON no padrão de erro da sua API
-        return ResponseEntity
-                .status(HttpStatus.CONTENT_TOO_LARGE) // Código HTTP 413
-                .body(error);
     }
 
-    @ExceptionHandler(jakarta.validation.ConstraintViolationException.class)
-    public ResponseEntity<StandardError> handleConstraintViolation(
-            jakarta.validation.ConstraintViolationException e,
-            HttpServletRequest request) {
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ProblemDetail> handleUnexpectedException(
+            Exception ex, HttpServletRequest request
+    ) {
+        String traceId = UUID.randomUUID().toString().substring(0, 8);
+        log.error("Erro interno não tratado [traceId={}] em {} {}",
+                traceId, request.getMethod(), request.getRequestURI(), ex);
 
-        List<String> messages = e.getConstraintViolations().stream()
-                .map(ConstraintViolation::getMessage)
-                .filter(Objects::nonNull)
-                .map(String::trim)
-                .filter(msg -> !msg.isEmpty())
-                .distinct()
-                .toList();
-
-        String summaryMessage = messages.isEmpty()
-                ? "Erro de validação nos parâmetros informados."
-                : String.join("; ", messages);
-        List<String> multipleErrors = messages.size() > 1 ? messages : null;
-
-        StandardError err = new StandardError(
-                Instant.now(),
-                HttpStatus.BAD_REQUEST.value(),
-                "Erro de Validação",
-                summaryMessage,
-                request.getRequestURI(),
-                multipleErrors
+        ProblemDetail pd = createBaseProblem(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "internal-error",
+                "Erro interno do servidor",
+                "Ocorreu um erro inesperado ao processar a solicitação. Contate o administrador informando o código: " + traceId,
+                request
         );
+        pd.setProperty("traceId", traceId);
+        return toResponse(HttpStatus.INTERNAL_SERVER_ERROR, pd);
+    }
 
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(err);
+    private ResponseEntity<ProblemDetail> buildProblem(
+            HttpStatus status, String typeSlug, String title, String detail, HttpServletRequest request
+    ) {
+        return toResponse(status, createBaseProblem(status, typeSlug, title, detail, request));
+    }
+
+    private ProblemDetail createBaseProblem(
+            HttpStatus status, String typeSlug, String title, String detail, HttpServletRequest request
+    ) {
+        String safeDetail = (detail != null && !detail.isBlank()) ? detail : title;
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(status, safeDetail);
+        pd.setType(URI.create(PROBLEM_BASE_URI + typeSlug));
+        pd.setTitle(title);
+        pd.setInstance(URI.create(request.getRequestURI()));
+        pd.setProperty("timestamp", Instant.now());
+        // Alias transitório de retrocompatibilidade para clientes que ainda leiam .message durante o rollout
+        pd.setProperty("message", safeDetail);
+        return pd;
+    }
+
+    private ResponseEntity<ProblemDetail> toResponse(HttpStatus status, ProblemDetail body) {
+        return ResponseEntity.status(status)
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(body);
     }
 
     private boolean isRequiredConstraint(String code) {

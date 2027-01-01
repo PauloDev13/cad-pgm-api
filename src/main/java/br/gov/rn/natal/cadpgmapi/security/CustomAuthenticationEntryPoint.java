@@ -1,6 +1,7 @@
 package br.gov.rn.natal.cadpgmapi.security;
 
-import br.gov.rn.natal.cadpgmapi.exception.StandardError;
+import org.springframework.http.ProblemDetail;
+import java.net.URI;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -43,17 +44,16 @@ public class CustomAuthenticationEntryPoint implements AuthenticationEntryPoint 
                 ? authException.getMessage()
                 : DEFAULT_MESSAGE;
 
-        StandardError body = new StandardError(
-                Instant.now(),
-                HttpStatus.UNAUTHORIZED.value(),
-                "Falha de Autenticação",
-                message,
-                request.getRequestURI()
-        );
+        ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, message);
+        body.setType(URI.create("https://api.pgm.natal.rn.gov.br/errors/unauthorized"));
+        body.setTitle("Falha de autenticação");
+        body.setInstance(URI.create(request.getRequestURI()));
+        body.setProperty("timestamp", Instant.now());
+        body.setProperty("message", message);
 
         response.setStatus(HttpStatus.UNAUTHORIZED.value());
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         objectMapper.writeValue(response.getOutputStream(), body);
     }

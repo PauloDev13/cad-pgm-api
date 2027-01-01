@@ -3,6 +3,7 @@ package br.gov.rn.natal.cadpgmapi.inventario.service;
 import br.gov.rn.natal.cadpgmapi.audit.AuditContextHolder;
 import br.gov.rn.natal.cadpgmapi.audit.annotations.Auditable;
 import br.gov.rn.natal.cadpgmapi.audit.enums.AuditAction;
+import br.gov.rn.natal.cadpgmapi.config.CacheNames;
 import br.gov.rn.natal.cadpgmapi.exception.BusinessException;
 import br.gov.rn.natal.cadpgmapi.exception.ResourceNotFoundException;
 import br.gov.rn.natal.cadpgmapi.inventario.audit.InventarioAuditHelper;
@@ -19,9 +20,12 @@ import br.gov.rn.natal.cadpgmapi.load_pdf.services.DocumentoStorageService;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.entity.Sala;
 import br.gov.rn.natal.cadpgmapi.manutencao.domain.enums.AndarCodigo;
 import br.gov.rn.natal.cadpgmapi.manutencao.repository.SalaRepository;
+import br.gov.rn.natal.cadpgmapi.utils.EntityChangeEvent;
 import br.gov.rn.natal.cadpgmapi.utils.MediaValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -48,6 +52,7 @@ public class InventarioService {
     private final TransactionTemplate transactionTemplate;
     private final InventarioMapper inventarioMapper;
     private final MediaValidator mediaValidator;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**========================
      * CONSULTAS & FILTROS
@@ -226,6 +231,9 @@ public class InventarioService {
                 Inventario item = obterEntidadePorId(id);
                 item.setFotoPath(objectName);
                 inventarioRepository.save(item);
+
+                // Invalida cache INVENTARIO_FOTO_PATH apenas após commit
+                eventPublisher.publishEvent(new EntityChangeEvent(item));
             });
         } catch (RuntimeException ex) {
             try {
@@ -260,12 +268,12 @@ public class InventarioService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(value = CacheNames.INVENTARIO_FOTO_PATH, key = "#id", unless = "#result == null")
     public String obterFotoPath(Integer id) {
-        Inventario item = obterEntidadePorId(id);
-        return item.getFotoPath();
+        return inventarioRepository.findFotoPathById(id).orElse(null);
     }
 
-    @Transactional
+    // Sem @Transactional externo: transactionTemplate gerencia transação curta e libera a conexão HikariCP antes do I/O no MinIO
     @Auditable(action = AuditAction.UPDATE, entity = "Inventário de Mobiliário")
     public void removerFoto(Integer id) {
         // Transação curta: limpa referência no banco primeiro (evita referência quebrada caso MinIO oscile)
@@ -279,6 +287,10 @@ public class InventarioService {
             }
             item.setFotoPath(null);
             inventarioRepository.save(item);
+
+            // Evicção cirúrgica de INVENTARIO_FOTO_PATH após commit
+            eventPublisher.publishEvent(new EntityChangeEvent(item));
+
             return new RemocaoFotoSnapshot(item.getNumeroTombo(), fotoAnterior);
         });
 

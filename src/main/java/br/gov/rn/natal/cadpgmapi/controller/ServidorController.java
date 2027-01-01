@@ -65,6 +65,49 @@ public class ServidorController extends BaseController<
         return "nome";
     }
 
+    // Overrides explícitos dos endpoints herdados de BaseController para aplicar HAS_ADMIN_OR_RH no Spring Security 7
+    @Override
+    @PostMapping
+    @PreAuthorize(SecurityRoles.HAS_ADMIN_OR_RH)
+    public ResponseEntity<ServidorResponseDTO> create(@Valid @RequestBody ServidorRequestDTO dto) {
+        return super.create(dto);
+    }
+
+    @Override
+    @GetMapping
+    @PreAuthorize(SecurityRoles.HAS_ADMIN_OR_RH)
+    public Page<ServidorResponseDTO> findAll(@ParameterObject Pageable rawPageable) {
+        return super.findAll(rawPageable);
+    }
+
+    @Override
+    @GetMapping("/select")
+    @PreAuthorize(SecurityRoles.HAS_ADMIN_OR_RH)
+    public List<ServidorResponseDTO> findAllSelect() {
+        return super.findAllSelect();
+    }
+
+    @Override
+    @GetMapping("/{id}")
+    @PreAuthorize(SecurityRoles.HAS_ADMIN_OR_RH)
+    public ServidorResponseDTO findById(@PathVariable Integer id) {
+        return super.findById(id);
+    }
+
+    @Override
+    @PutMapping("/{id}")
+    @PreAuthorize(SecurityRoles.HAS_ADMIN_OR_RH)
+    public ServidorResponseDTO update(@PathVariable Integer id, @Valid @RequestBody ServidorRequestDTO dto) {
+        return super.update(id, dto);
+    }
+
+    @Override
+    @DeleteMapping("/{id}")
+    @PreAuthorize(SecurityRoles.HAS_ADMIN_OR_RH)
+    public ResponseEntity<Void> delete(@PathVariable Integer id) {
+        return super.delete(id);
+    }
+
     /* ==================================
      ENDPOINTS PARA STATUS ATIVOS
     *==================================== */

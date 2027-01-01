@@ -1,5 +1,6 @@
 package br.gov.rn.natal.cadpgmapi.controller.generic;
 
+import br.gov.rn.natal.cadpgmapi.security.SecurityRoles;
 import br.gov.rn.natal.cadpgmapi.service.generic.BaseGenericService;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
@@ -10,12 +11,16 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
 import java.util.List;
 
+// Spring Security 7 resolve @PreAuthorize de classe na declaringClass do método herdado (BaseController).
+// Padrão seguro: exige ADMIN para todos os métodos CRUD herdados; subclasses com regras distintas sobrescrevem explicitamente.
+@PreAuthorize(SecurityRoles.HAS_ADMIN)
 public abstract class BaseController<E, Req, Res, ID> {
 
     protected final BaseGenericService<E, Req, Res, ID> service;

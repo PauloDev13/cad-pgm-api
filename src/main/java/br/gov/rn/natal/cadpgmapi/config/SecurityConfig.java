@@ -1,13 +1,12 @@
 package br.gov.rn.natal.cadpgmapi.config;
 
+import br.gov.rn.natal.cadpgmapi.config.properties.AppFrontendProperties;
 import br.gov.rn.natal.cadpgmapi.security.CustomAccessDeniedHandler;
 import br.gov.rn.natal.cadpgmapi.security.CustomAuthenticationEntryPoint;
 import br.gov.rn.natal.cadpgmapi.security.SecurityFilter;
 import br.gov.rn.natal.cadpgmapi.security.SecurityRoles;
 import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -36,6 +35,7 @@ public class SecurityConfig {
     private final CustomAuthenticationEntryPoint authenticationEntryPoint;
     private final CustomAccessDeniedHandler accessDeniedHandler;
     private final SecurityFilter securityFilter;
+    private final AppFrontendProperties frontendProperties;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -47,7 +47,7 @@ public class SecurityConfig {
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
-                //  Handlers JSON (StandardError) para 401 e 403
+                // Handlers RFC 7807 (ProblemDetail) para 401 e 403
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler)
@@ -70,8 +70,6 @@ public class SecurityConfig {
                                 "/api/v1/auth/validate-reset-token").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/auth/validate-reset-token").permitAll()
-                        .requestMatchers(HttpMethod.GET,
-                                "/api/v1/auth/validate-reset-token").permitAll()
                         // Liberar as rotas do Swagger para podermos testar a API
                         .requestMatchers(HttpMethod.GET,
                                 "/v3/api-docs/**",
@@ -82,17 +80,14 @@ public class SecurityConfig {
                                 HttpMethod.GET,
                                 "/actuator/health",
                                 "/actuator/health/liveness",
-                                "/actuator/health/readiness"
-                        ).permitAll()
+                                "/actuator/health/readiness").permitAll()
                         .requestMatchers("/actuator/**").hasAuthority(SecurityRoles.ADMIN)
                         .requestMatchers("/error").permitAll()
                         // O restante das requisições só passam se o usuário estiver autenticado
                         .anyRequest().authenticated()
                 )
-                // Libera para que a classe EtagConfig gerencie o cache
-                .headers(headers -> headers
-                        .cacheControl(cache -> cache.disable()))
-                // Colocamos o nosso Leão de Chácara ANTES do guarda padrão do Spring Security
+                // Cache-Control padrão (no-store) reativado para payloads JSON autenticados;
+                // endpoints de fotos (MediaStreamingService) sobrescrevem explicitamente com cachePrivate().
                 .addFilterBefore(securityFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
     }
@@ -116,14 +111,10 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
-    // Desabilita o CORS para as URLs do frontend autorizadas
-    @Value("${app.frontend.urls}")
-    private List<String> frontendUrls;
-
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(frontendUrls);
+        configuration.setAllowedOrigins(frontendProperties.urls());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH","DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setAllowCredentials(true);

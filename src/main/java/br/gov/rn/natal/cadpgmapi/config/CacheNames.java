@@ -8,7 +8,7 @@ public final class CacheNames {
 
     private CacheNames() {}
 
-    // Segurança / Autenticação]:
+    // Segurança / Autenticação:
     public static final String AUTH_USER_PRINCIPAL = "authUserPrincipalCache";
 
     // Tabelas auxiliares (alta leitura / baixíssima mutação)
@@ -23,7 +23,6 @@ public final class CacheNames {
     public static final String FERIADOS = "feriadosCache";
 
     // Consultas, listagens e relatórios de Servidores
-    public static final String SERVIDORES = "servidoresCache";
     public static final String DASHBOARD_RESUMO = "dashboardResumoCache";
     public static final String CERTIFICADOS_A_VENCER = "certificadosCache";
     public static final String ANIVERSARIANTES = "aniversariantesCache";
@@ -34,7 +33,6 @@ public final class CacheNames {
 
     // Servidores (listagens complementares, desligados e foto)
     public static final String SERVIDORES_SELECT = "servidoresSelectCache";
-    public static final String SERVIDORES_EXCLUDED = "servidoresExcludedCache";
     public static final String SERVIDOR_EXCLUDED_BY_ID = "servidorExcludedByIdCache";
     public static final String SERVIDOR_PHOTO_PATH = "servidorPhotoPathCache";
 
@@ -46,15 +44,9 @@ public final class CacheNames {
     public static final String MANUTENCAO_SALAS_POR_ANDAR = "manutencaoSalasPorAndarCache";
     public static final String MANUTENCAO_RESPONSAVEIS = "manutencaoResponsaveisCache";
     public static final String MANUTENCAO_DASHBOARD = "manutencaoDashboardCache";
-    public static final String MANUTENCAO_CATALOGO_PAGINADO = "manutencaoCatalogoPaginadoCache";
-    public static final String MANUTENCAO_SALAS_PAGINADAS = "manutencaoSalasPaginadasCache";
 
     // Módulo Inventário
     public static final String INVENTARIO_TIPOS_ATIVOS = "inventarioTiposAtivosCache";
     public static final String INVENTARIO_CARACTERISTICAS_POR_TIPO = "inventarioCaracteristicasPorTipoCache";
-    public static final String INVENTARIO_AUXILIARES_PAGINADO = "inventarioAuxiliaresPaginadoCache";
-
-    //Listagens paginadas de tabelas auxiliares:
-    public static final String AUXILIARES_PAGINADAS = "auxiliaresPaginadasCache";
-
+    public static final String INVENTARIO_FOTO_PATH = "inventarioFotoPathCache";
 }
